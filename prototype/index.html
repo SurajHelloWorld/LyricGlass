@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LyricGlass — Real Liquid Glass WebGL Prototype (KDE Plasma 6)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --font-ui: "Inter", "SF Pro Display", system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
+    --font-lyrics: "Inter Display", "Inter", "SF Pro Display", system-ui, -apple-system, "Noto Sans", "Noto Sans Devanagari", "Noto Sans Gurmukhi", "Noto Nastaliq Urdu", sans-serif;
+    --accent: #5cd6d0;
+    --accent-rgb: 92, 214, 208;
+    --text-main: rgba(255, 255, 255, 0.97);
+    --text-muted: rgba(255, 255, 255, 0.68);
+    --text-dim: rgba(255, 255, 255, 0.38);
+    --lyric-size: 26px;
+    --lyric-align: center;
+    --radius: 32px;
+    --shadow-alpha: 0.42;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: var(--font-ui);
+    background: #0b0e14;
+    color: #f3f6fb;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  body.light-wall {
+    --text-main: rgba(14, 18, 26, 0.95);
+    --text-muted: rgba(18, 24, 34, 0.68);
+    --text-dim: rgba(18, 24, 34, 0.34);
+  }
+
+  #desktop {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* High-detail wallpaper + desktop landmarks canvas (shared source for WebGL refraction!) */
+  #bg-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 0;
+  }
+
+  /* Top compact bar — 1-click material comparison */
+  #topbar {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px 4px 12px;
+    border-radius: 999px;
+    background: rgba(14, 17, 24, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.34);
+    font-size: 12px;
+    white-space: nowrap;
+    max-width: calc(100vw - 24px);
+    overflow-x: auto;
+  }
+  #topbar::-webkit-scrollbar { display: none; }
+  .tb-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 700;
+    margin-right: 6px;
+    color: #fff;
+  }
+  .tb-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+  }
+  .tb-sep { width: 1px; height: 15px; background: rgba(255, 255, 255, 0.18); margin: 0 4px; }
+  .tb-btn {
+    border: none;
+    background: transparent;
+    color: rgba(235, 242, 252, 0.78);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .tb-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+  .tb-btn.active { background: rgba(var(--accent-rgb), 0.28); color: #fff; box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.55); }
+
+  /* Subtle drag hint floating below topbar */
+  #hint-pill {
+    position: absolute;
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.85);
+    background: rgba(12, 15, 22, 0.48);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 3px 10px;
+    border-radius: 999px;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+  }
+  #hint-pill.hide { opacity: 0; }
+
+  /* ── LyricGlass Widget (strict top-left coordinates = ZERO resize glitches!) ── */
+  #widget {
+    position: absolute;
+    left: 160px;
+    top: 160px;
+    width: 600px;
+    height: 248px;
+    min-width: 260px;
+    min-height: 92px;
+    z-index: 15;
+    border-radius: var(--radius);
+    cursor: grab;
+    transition: opacity 0.35s ease;
+  }
+  #widget.dragging { cursor: grabbing; }
+  #widget.hidden { opacity: 0; pointer-events: none; }
+  #widget.dimmed { opacity: 0.55; }
+  #widget.panel-docked { opacity: 0; pointer-events: none; }
+
+  /* Drop shadow lives cleanly on a separate element so WebGL canvas stays crisp */
+  #widget-shadow {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius);
+    pointer-events: none;
+    box-shadow:
+      0 26px 58px rgba(0, 0, 0, var(--shadow-alpha)),
+      0 6px 18px rgba(0, 0, 0, calc(var(--shadow-alpha) * 0.55));
+    transition: opacity 0.2s ease;
+  }
+  #widget[data-material="floating"] #widget-shadow { opacity: 0; }
+
+  /* Real WebGL SDF Liquid Glass Canvas (exact pixel size of widget) */
+  #glass-gl {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--radius);
+    display: block;
+    pointer-events: none;
+  }
+  #widget[data-material="floating"] #glass-gl { opacity: 0; }
+
+  /* Fallback CSS frosted layer only when user selects "Frosted" or if WebGL fails */
+  #glass-fallback {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius);
+    pointer-events: none;
+    display: none;
+    background: rgba(20, 25, 36, 0.38);
+    backdrop-filter: blur(22px) saturate(140%);
+    -webkit-backdrop-filter: blur(22px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+  }
+  body.light-wall #glass-fallback {
+    background: rgba(248, 250, 255, 0.48);
+    border-color: rgba(255, 255, 255, 0.72);
+  }
+  #widget[data-material="frosted"] #glass-fallback { display: block; }
+  #widget[data-material="frosted"] #glass-gl { opacity: 0; }
+
+  /* KDE Desktop Edit Mode outline */
+  body.edit-mode #widget {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    outline: 2px dashed rgba(61, 174, 233, 0.9);
+    outline-offset: 6px;
+  }
+  body.edit-mode #widget::after {
+    content: "LyricGlass · Edit Mode (discoverable even when stopped)";
+    position: absolute;
+    top: -28px;
+    left: 0;
+    font-size: 11px;
+    font-weight: 600;
+    color: #fff;
+    background: rgba(20, 32, 46, 0.92);
+    border: 1px solid rgba(61, 174, 233, 0.7);
+    padding: 2px 9px;
+    border-radius: 6px;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  /* Crisp un-blurred content inside the glass slab */
+  .w-inner {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    padding: 18px 26px 14px;
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  #widget[data-layout="compact"] .w-inner { padding: 12px 24px; justify-content: center; }
+
+  .w-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 6px;
+    flex-shrink: 0;
+  }
+  #widget[data-material="floating"] .w-header,
+  #widget[data-layout="compact"] .w-header { display: none; }
+  body.hide-meta .w-header { display: none; }
+
+  .art-box {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+  }
+  .art-box canvas { width: 100%; height: 100%; display: block; }
+  .meta { min-width: 0; flex: 1; }
+  .meta-t {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  }
+  .meta-a {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    padding: 3px 8px;
+    border-radius: 999px;
+    color: #fff;
+    background: rgba(var(--accent-rgb), 0.32);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    flex-shrink: 0;
+  }
+  body.light-wall .badge { color: #0e1420; border-color: rgba(0, 0, 0, 0.14); }
+
+  /* Lyrics viewport (smooth transform scroll, no mask flicker) */
+  #lyrics-vp {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #lyrics-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .l-row {
+    font-family: var(--font-lyrics);
+    font-size: var(--lyric-size);
+    font-weight: 700;
+    line-height: 1.36;
+    letter-spacing: -0.02em;
+    text-align: var(--lyric-align);
+    padding: 6px 8px;
+    cursor: pointer;
+    color: var(--text-dim);
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.32);
+    transition: opacity 0.35s ease, color 0.35s ease;
+    word-wrap: break-word;
+  }
+  body.light-wall .l-row { text-shadow: 0 1px 8px rgba(255, 255, 255, 0.5); }
+  .l-row[dir="rtl"] { letter-spacing: 0; line-height: 1.72; }
+  .l-row.dev { letter-spacing: 0; line-height: 1.5; }
+  .l-row.active { opacity: 1; color: var(--text-main); }
+  .l-row.near { opacity: 0.62; }
+  .l-row.far { opacity: 0.22; }
+  .l-row:hover { opacity: 0.92; }
+
+  .l-sub {
+    display: block;
+    font-size: 0.5em;
+    font-weight: 500;
+    letter-spacing: 0;
+    opacity: 0.72;
+    margin-top: 2px;
+  }
+
+  /* Word-by-word progressive sweep (clean, no dynamic text-shadow transition jitter) */
+  .w-word {
+    display: inline;
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    --p: 0%;
+    background-image: linear-gradient(
+      90deg,
+      var(--text-main) 0%,
+      var(--text-main) var(--p),
+      var(--text-dim) calc(var(--p) + 6%),
+      var(--text-dim) 100%
+    );
+  }
+  .l-row[dir="rtl"] .w-word {
+    background-image: linear-gradient(
+      270deg,
+      var(--text-main) 0%,
+      var(--text-main) var(--p),
+      var(--text-dim) calc(var(--p) + 8%),
+      var(--text-dim) 100%
+    );
+  }
+  .l-row:not(.active) .w-word {
+    background-image: none;
+    color: inherit;
+    -webkit-text-fill-color: currentColor;
+  }
+
+  /* 7-bar Loading Waveform */
+  #loader {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+  #loader.show { opacity: 1; }
+  .bar {
+    width: 4.5px;
+    height: 12px;
+    border-radius: 999px;
+    background: var(--accent);
+    box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.5);
+  }
+
+  /* Hover playback controls */
+  .w-ctrl {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 6px;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+    flex-shrink: 0;
+  }
+  #widget:hover .w-ctrl,
+  #widget[data-layout="expanded"] .w-ctrl { opacity: 1; }
+  .cbtn {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(0, 0, 0, 0.24);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .cbtn:hover { background: rgba(255, 255, 255, 0.24); }
+  body.light-wall .cbtn { background: rgba(255, 255, 255, 0.5); color: #111; border-color: rgba(0, 0, 0, 0.14); }
+  .scrub {
+    flex: 1;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.24);
+    cursor: pointer;
+    position: relative;
+  }
+  body.light-wall .scrub { background: rgba(0, 0, 0, 0.16); }
+  .scrub-fill { height: 100%; width: 0%; border-radius: inherit; background: var(--accent); }
+  .time-lbl { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+
+  /* Corner resize grip (1:1 smooth tracking) */
+  #resize-grip {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    width: 20px;
+    height: 20px;
+    z-index: 10;
+    cursor: nwse-resize;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    padding: 3px;
+    opacity: 0.45;
+    transition: opacity 0.18s ease;
+  }
+  #widget:hover #resize-grip, body.edit-mode #resize-grip { opacity: 0.95; }
+  #resize-grip svg { width: 12px; height: 12px; stroke: var(--text-main); }
+
+  /* ── KDE Plasma 6 Floating Panel ── */
+  #panel {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    height: 44px;
+    width: calc(100vw - 24px);
+    max-width: 1440px;
+    border-radius: 13px;
+    background: rgba(18, 22, 30, 0.68);
+    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    font-size: 12px;
+    color: rgba(244, 247, 252, 0.92);
+  }
+  body.light-wall #panel { background: rgba(244, 247, 252, 0.72); color: #161c26; border-color: rgba(0, 0, 0, 0.1); }
+  #panel-pill {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    border-radius: 9px;
+    background: rgba(var(--accent-rgb), 0.22);
+    border: 1px solid rgba(var(--accent-rgb), 0.4);
+    color: inherit;
+    font-family: var(--font-lyrics);
+    font-size: 12.5px;
+    font-weight: 600;
+    max-width: 440px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  #panel-pill.show { display: inline-flex; }
+
+  /* ── Controls Drawer (open by default on wide screens so user sees knobs immediately) ── */
+  #drawer {
+    position: absolute;
+    top: 62px;
+    right: 14px;
+    bottom: 64px;
+    width: 296px;
+    z-index: 50;
+    border-radius: 18px;
+    background: rgba(14, 17, 24, 0.84);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  }
+  #drawer.closed { transform: translateX(calc(100% + 24px)); opacity: 0; pointer-events: none; }
+  .d-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .d-tabs { display: flex; gap: 3px; padding: 6px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+  .d-tab {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: rgba(220, 228, 240, 0.65);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 4px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  .d-tab.active { background: rgba(255, 255, 255, 0.14); color: #fff; }
+  .d-body { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+  .pane { display: none; flex-direction: column; gap: 11px; }
+  .pane.active { display: flex; }
+  .sec { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: rgba(205, 215, 232, 0.55); margin-bottom: -5px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .chip {
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(238, 243, 250, 0.9);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 6px 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    text-align: center;
+  }
+  .chip:hover { background: rgba(255, 255, 255, 0.12); }
+  .chip.active { background: rgba(var(--accent-rgb), 0.24); border-color: rgba(var(--accent-rgb), 0.6); color: #fff; }
+  .srow { display: flex; flex-direction: column; gap: 3px; }
+  .srow-top { display: flex; justify-content: space-between; font-size: 11px; color: rgba(215, 224, 238, 0.72); }
+  .srow-top b { color: #fff; font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .note {
+    font-size: 10.8px;
+    line-height: 1.46;
+    color: rgba(215, 224, 238, 0.74);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 8px 10px;
+    border-radius: 9px;
+  }
+  .p-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    cursor: pointer;
+    font-size: 11px;
+  }
+  .p-item.sel { border-color: rgba(var(--accent-rgb), 0.58); background: rgba(var(--accent-rgb), 0.14); }
+  .pill { font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px; }
+  .pill.ok { background: rgba(74, 222, 128, 0.18); color: #86efac; }
+  .pill.no { background: rgba(248, 113, 113, 0.16); color: #fca5a5; }
+
+  #toast {
+    position: absolute;
+    bottom: 66px;
+    left: 16px;
+    z-index: 60;
+    background: rgba(12, 15, 22, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    padding: 6px 12px;
+    border-radius: 9px;
+    font-size: 11.5px;
+    color: #fff;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  #toast.show { opacity: 1; }
+
+  @media (max-width: 780px) {
+    #drawer { left: 12px; right: 12px; width: auto; top: auto; max-height: 46vh; bottom: 60px; }
+  }
+</style>
+</head>
+<body>
+<div id="desktop">
+  <canvas id="bg-canvas"></canvas>
+
+  <!-- Instant 1-click material comparison -->
+  <nav id="topbar" aria-label="Material comparison">
+    <span class="tb-brand"><span class="tb-dot"></span>LyricGlass</span>
+    <button class="tb-btn active" data-mat="liquid" title="Real WebGL SDF refraction + RGB chromatic dispersion + specular Fresnel">Liquid Glass</button>
+    <button class="tb-btn" data-mat="crystal" title="High-refraction clear Apple glass">Crystal Clear</button>
+    <button class="tb-btn" data-mat="frosted" title="Standard CSS blur without refraction">Frosted (Plain)</button>
+    <button class="tb-btn" data-mat="floating" title="Completely transparent lyrics on wallpaper">Floating</button>
+    <span class="tb-sep"></span>
+    <button class="tb-btn" id="btn-play">Pause</button>
+    <button class="tb-btn" id="btn-stop">Stop</button>
+    <button class="tb-btn" id="btn-edit">Edit Mode</button>
+    <button class="tb-btn active" id="btn-drawer">Controls</button>
+  </nav>
+
+  <div id="hint-pill">Drag the glass slab across the colored ribbons, icons &amp; typography to see real rim refraction &amp; RGB dispersion</div>
+
+  <!-- Draggable / Resizable LyricGlass Widget -->
+  <section id="widget" data-material="liquid" data-layout="liquid">
+    <div id="widget-shadow"></div>
+    <canvas id="glass-gl"></canvas>
+    <div id="glass-fallback"></div>
+
+    <div class="w-inner">
+      <header class="w-header">
+        <div class="art-box"><canvas id="art-canvas" width="96" height="96"></canvas></div>
+        <div class="meta">
+          <div class="meta-t" id="t-title">Glass Horizon</div>
+          <div class="meta-a" id="t-artist">Kiran Rao &amp; Dev · Gapless-Enhanced</div>
+        </div>
+        <span class="badge" id="t-badge">SDF · WebGL</span>
+      </header>
+
+      <div id="lyrics-vp">
+        <div id="lyrics-track"></div>
+        <div id="loader">
+          <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+          <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+          <div class="bar"></div>
+        </div>
+      </div>
+
+      <footer class="w-ctrl">
+        <button class="cbtn" id="w-prev" aria-label="Previous">◀</button>
+        <button class="cbtn" id="w-play" aria-label="Play/Pause">❚❚</button>
+        <button class="cbtn" id="w-next" aria-label="Next">▶</button>
+        <span class="time-lbl" id="t-cur">0:00</span>
+        <div class="scrub" id="scrub"><div class="scrub-fill" id="scrub-fill"></div></div>
+        <span class="time-lbl" id="t-dur">0:32</span>
+        <button class="cbtn" id="w-load" title="Preview 7-bar loader">↻</button>
+      </footer>
+    </div>
+
+    <div id="resize-grip" title="Drag to resize">
+      <svg viewBox="0 0 16 16" fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M14 9l-5 5M14 4l-10 10"/></svg>
+    </div>
+  </section>
+
+  <!-- KDE Plasma 6 Floating Panel -->
+  <footer id="panel">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" opacity=".88"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>
+      <span style="opacity:.75;font-size:11.5px;">KDE Plasma 6</span>
+    </div>
+    <button id="panel-pill" title="Panel Mode lyric pill (click to return to desktop)">♪ <span id="panel-lyric">Light bends softly…</span></button>
+    <div style="display:flex;align-items:center;gap:12px;font-size:11.5px;opacity:.85;">
+      <span>All Linux · Wayland/X11</span>
+      <span id="clock" style="font-weight:700;font-variant-numeric:tabular-nums;">15:20</span>
+    </div>
+  </footer>
+
+  <!-- Live Shader & Prototype Controls -->
+  <aside id="drawer">
+    <div class="d-head">
+      <span>Liquid Glass Optics</span>
+      <button id="btn-close-d" style="border:none;background:none;color:#99a;cursor:pointer;font-size:17px;">×</button>
+    </div>
+    <div class="d-tabs">
+      <button class="d-tab active" data-tab="optics">Shader</button>
+      <button class="d-tab" data-tab="tracks">Tracks</button>
+      <button class="d-tab" data-tab="detect">Detection</button>
+    </div>
+    <div class="d-body">
+      <div class="pane active" id="pane-optics">
+        <div class="sec">Wallpaper (Crisp Details for Refraction)</div>
+        <div class="grid2">
+          <button class="chip active" data-wall="prism">Prism Ribbons</button>
+          <button class="chip" data-wall="aurora">Neon Grid</button>
+          <button class="chip" data-wall="daylight">Daylight Arch</button>
+          <button class="chip" data-wall="studio">Minimal Type</button>
+        </div>
+
+        <div class="sec">Real GLSL Shader Uniforms</div>
+        <div class="srow">
+          <div class="srow-top"><span>Refraction Strength</span><b id="v-refract">28 px</b></div>
+          <input type="range" id="r-refract" min="0" max="60" value="28" />
+        </div>
+        <div class="srow">
+          <div class="srow-top"><span>Chromatic Dispersion (RGB)</span><b id="v-disp">3.2</b></div>
+          <input type="range" id="r-disp" min="0" max="10" step="0.2" value="3.2" />
+        </div>
+        <div class="srow">
+          <div class="srow-top"><span>Bevel Rim Width</span><b id="v-bevel">44 px</b></div>
+          <input type="range" id="r-bevel" min="12" max="90" value="44" />
+        </div>
+        <div class="srow">
+          <div class="srow-top"><span>Interior Blur</span><b id="v-blur">8 px</b></div>
+          <input type="range" id="r-blur" min="0" max="24" step="0.5" value="8" />
+        </div>
+        <div class="srow">
+          <div class="srow-top"><span>Glass Tint Opacity</span><b id="v-tint">14%</b></div>
+          <input type="range" id="r-tint" min="0" max="45" value="14" />
+        </div>
+        <div class="srow">
+          <div class="srow-top"><span>Corner Radius</span><b id="v-rad">32 px</b></div>
+          <input type="range" id="r-rad" min="12" max="56" value="32" />
+        </div>
+
+        <div class="sec">Layout</div>
+        <div class="grid2">
+          <button class="chip active" data-layout="liquid">Liquid Glass</button>
+          <button class="chip" data-layout="compact">Compact</button>
+          <button class="chip" data-layout="expanded">Expanded</button>
+          <button class="chip" data-layout="panel">Panel Mode</button>
+        </div>
+
+        <div class="note">
+          <strong>Same math as Qt 6:</strong> This runs a real GLSL fragment shader (SDF squircle normals, Snell refraction, RGB dispersion, Fresnel rim) — directly portable to <code>qsb</code> + Qt 6 <code>ShaderEffect</code> on every KDE Plasma 6 distro &amp; LTS kernel (6.1+).
+        </div>
+      </div>
+
+      <div class="pane" id="pane-tracks">
+        <div class="sec">Original Demo Tracks</div>
+        <div class="grid2">
+          <button class="chip active" data-tr="0">EN · Word</button>
+          <button class="chip" data-tr="1">HI · Devanagari</button>
+          <button class="chip" data-tr="2">UR · RTL Urdu</button>
+          <button class="chip" data-tr="3">EN · Line LRC</button>
+        </div>
+        <div class="srow">
+          <div class="srow-top"><span>Sync Offset</span><b id="v-off">0 ms</b></div>
+          <input type="range" id="r-off" min="-5000" max="5000" step="50" value="0" />
+        </div>
+        <div class="srow">
+          <div class="srow-top"><span>Font Size</span><b id="v-fsize">26 px</b></div>
+          <input type="range" id="r-fsize" min="16" max="38" value="26" />
+        </div>
+        <div class="note">
+          Click any lyric line to seek. Notice how <strong>HI (Devanagari)</strong> and <strong>UR (RTL Urdu)</strong> sweep smoothly inside each shaped word without breaking ligatures.
+        </div>
+      </div>
+
+      <div class="pane" id="pane-detect">
+        <div class="sec">MPRIS2 Confidence Simulator</div>
+        <div id="plist" style="display:flex;flex-direction:column;gap:6px;"></div>
+        <div class="note" id="p-reason">Click a session to test acceptance vs. rejection.</div>
+      </div>
+    </div>
+  </aside>
+
+  <div id="toast"></div>
+</div>
+
+<script>
+(() => {
+  /* ── Original Demonstration Tracks ── */
+  const TRACKS = [
+    {
+      title: "Glass Horizon", artist: "Kiran Rao & Dev · Gapless-Enhanced",
+      badge: "TTML · Word", mode: "word", dir: "ltr", cls: "", dur: 30000,
+      accent: [92, 214, 208], art: ["#0d3b4c", "#1c7b88", "#5cd6d0", "#f5b870"],
+      lines: [
+        { t: 0, words: [["Light",0,700],["bends",700,1350],["cleanly",1350,2100],["through",2100,2650],["the",2650,2950],["curved",2950,3750],["edge",3750,4500]] },
+        { t: 4800, words: [["Red",4800,5450],["and",5450,5800],["cyan",5800,6650],["split",6650,7300],["along",7300,8050],["the",8050,8400],["rim",8400,9200]] },
+        { t: 9600, words: [["Drag",9600,10250],["this",10250,10700],["lens",10700,11450],["across",11450,12250],["the",12250,12600],["bright",12600,13400],["lines",13400,14300]] },
+        { t: 14700, words: [["No",14700,15250],["flat",15250,15850],["box,",15850,16550],["just",16550,17150],["real",17150,17850],["refraction",17850,19200]] },
+        { t: 19600, words: [["Quiet",19600,20400],["glass",20400,21200],["that",21200,21650],["fades",21650,22550],["when",22550,23100],["songs",23100,23900],["end",23900,24700]] },
+        { t: 25100, words: [["Built",25100,25850],["for",25850,26300],["every",26300,27100],["Plasma",27100,28150],["six",28150,28900],["desk",28900,29900]] }
+      ]
+    },
+    {
+      title: "रेशमी शाम (Reshmi Shaam)", artist: "Aarav Mehta · Spotify",
+      badge: "TTML · Devanagari", mode: "word", dir: "ltr", cls: "dev", dur: 22000,
+      accent: [255, 168, 120], art: ["#4a1936", "#a63d64", "#f29166", "#ffd39c"],
+      lines: [
+        { t: 0, sub: "A gentle breeze hums through the evening", words: [["रेशमी",0,1150],["शाम",1150,2100],["में",2100,2550],["हवाएँ",2550,3650],["गुनगुनाती",3650,4750],["हैं",4750,5300]] },
+        { t: 5600, sub: "Blue lamps smile along the silent lane", words: [["खामोश",5600,6800],["गली",6800,7650],["में",7650,8100],["नीली",8100,9000],["रोशनी",9000,10050],["मुस्काती",10050,10650],["है",10650,11100]] },
+        { t: 11400, sub: "Raindrops write songs upon the glass", words: [["शीशे",11400,12550],["पर",12550,13000],["बारिश",13000,14150],["की",14150,14550],["बूँदें",14550,15450],["गीत",15450,16150],["लिखती",16150,16650],["हैं",16650,17000]] },
+        { t: 17300, sub: "Every word settles gently inside the light", words: [["हर",17300,17950],["लफ़्ज़",17950,18950],["धीरे",18950,19850],["से",19850,20300],["उजाले",20300,21250],["में",21250,21650],["ठहरे",21650,22000]] }
+      ]
+    },
+    {
+      title: "چاندنی رات (Chandni Raat)", artist: "Zoya Mirza · YouTube Music",
+      badge: "YRC · RTL Urdu", mode: "word", dir: "rtl", cls: "", dur: 22000,
+      accent: [126, 198, 255], art: ["#10203e", "#214b80", "#7ec6ff", "#ddebf7"],
+      lines: [
+        { t: 0, sub: "Moonlight settles gently on the balcony", words: [["چاندنی",0,1300],["رات",1300,2150],["آہستہ",2150,3400],["آہستہ",3400,4500],["اتر",4500,5050],["آئی",5050,5550]] },
+        { t: 5800, sub: "Soft notes ripple inside the glass", words: [["خاموش",5800,7000],["سُر",7000,7800],["شیشے",7800,8950],["میں",8950,9450],["لہراتے",9450,10550],["ہیں",10550,11150]] },
+        { t: 11400, sub: "Twilight colors still glow in the quiet", words: [["شام",11400,12350],["کے",12350,12850],["رنگ",12850,13750],["ابھی",13750,14700],["تک",14700,15250],["روشن",15250,16250],["ہیں",16250,16800]] },
+        { t: 17100, sub: "Each melody drifts across the breeze", words: [["ہر",17100,17800],["نغمہ",17800,18850],["ہوا",18850,19650],["کے",19650,20100],["ساتھ",20100,21000],["بہتا",21000,21650],["ہے",21650,22000]] }
+      ]
+    },
+    {
+      title: "Midnight Signal", artist: "The Paper Engines · Strawberry",
+      badge: "LRCLIB · Line", mode: "line", dir: "ltr", cls: "", dur: 20000,
+      accent: [98, 218, 162], art: ["#112c2a", "#1f6155", "#62daa2", "#c8f0df"],
+      lines: [
+        { t: 0, text: "Line-only LRC — no fabricated word timings" },
+        { t: 4800, text: "Smoothly highlights line by line as playback ticks" },
+        { t: 9600, text: "Upgrades silently in place when TTML arrives" },
+        { t: 14400, text: "Fades completely away when the song stops" }
+      ]
+    }
+  ];
+
+  const SESSIONS = [
+    { app: "Gapless-Enhanced", desc: "Glass Horizon · FLAC", score: 98, tr: 0, why: "Dedicated player (+45) + .flac (+30) + ISRC (+25) + tags (+25) = 98 (Accepted)." },
+    { app: "Spotify", desc: "रेशमी शाम · Album", score: 95, tr: 1, why: "Dedicated player (+45) + album/genre/track# = 95 (Accepted)." },
+    { app: "Firefox · YT Music", desc: "چاندنی رات · Audio", score: 82, tr: 2, why: "music.youtube.com (+45) + Official Audio (+25) + artist/title = 82 (Accepted)." },
+    { app: "Chrome · YouTube", desc: "How to install Linux (Tutorial)", score: 12, tr: null, why: "Negative keywords 'how to', 'tutorial' (-45). Stays hidden!" },
+    { app: "VLC", desc: "Tech Podcast Ep. 142 · 58m", score: 8, tr: null, why: "Genre 'podcast' (-60), duration > 15m (-25). Stays hidden!" },
+    { app: "Brave", desc: "15s Pre-roll Ad", score: 0, tr: null, why: "Duration < 35s (-50), ad marker (-45). Active song preserved!" }
+  ];
+
+  /* ── State ── */
+  const state = {
+    mat: "liquid",
+    layout: "liquid",
+    wall: "prism",
+    tr: 0,
+    playing: true,
+    stopped: false,
+    editMode: false,
+    loading: false,
+    posMs: 1200,
+    offsetMs: 0,
+    activeLine: -1,
+    refract: 28,
+    disp: 3.2,
+    bevel: 44,
+    blur: 8,
+    tint: 0.14,
+    radius: 32,
+    pointerX: 0.5,
+    pointerY: 0.25,
+    waveStart: 0,
+    lastFrame: performance.now()
+  };
+
+  /* ── DOM ── */
+  const bgCanvas = document.getElementById("bg-canvas");
+  const bgCtx = bgCanvas.getContext("2d");
+  const glCanvas = document.getElementById("glass-gl");
+  const widget = document.getElementById("widget");
+  const trackEl = document.getElementById("lyrics-track");
+  const vpEl = document.getElementById("lyrics-vp");
+  const loaderEl = document.getElementById("loader");
+  const bars = Array.from(loaderEl.querySelectorAll(".bar"));
+  const toastEl = document.getElementById("toast");
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => toastEl.classList.remove("show"), 2200);
+  }
+
+  /* ── Crisp High-Contrast Procedural Wallpapers (proves refraction unmistakably!) ── */
+  function drawWallpaper(kind) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const vw = window.innerWidth, vh = window.innerHeight;
+    bgCanvas.width = Math.max(1, Math.floor(vw * dpr));
+    bgCanvas.height = Math.max(1, Math.floor(vh * dpr));
+    const c = bgCtx;
+    c.save();
+    c.scale(dpr, dpr);
+    document.body.classList.toggle("light-wall", kind === "daylight");
+
+    if (kind === "prism") {
+      // Rich dark indigo base + crisp vibrant diagonal ribbons & glowing spheres (Apple-style optical test!)
+      const g = c.createLinearGradient(0, 0, vw, vh);
+      g.addColorStop(0, "#0b1120"); g.addColorStop(0.5, "#111a30"); g.addColorStop(1, "#0a0f1c");
+      c.fillStyle = g; c.fillRect(0, 0, vw, vh);
+
+      // Subtle architectural grid lines — bends visibly along every pixel of the glass bevel!
+      c.strokeStyle = "rgba(255,255,255,0.08)";
+      c.lineWidth = 1;
+      for (let x = 0; x < vw; x += 48) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, vh); c.stroke(); }
+      for (let y = 0; y < vh; y += 48) { c.beginPath(); c.moveTo(0, y); c.lineTo(vw, y); c.stroke(); }
+
+      // Crisp curved colorful ribbons
+      const ribbons = [
+        { y: vh * 0.34, amp: 70, freq: 0.0042, w: 46, c1: "#00f2fe", c2: "#4facfe", p: 0.4 },
+        { y: vh * 0.48, amp: 88, freq: 0.0036, w: 54, c1: "#ff6a88", c2: "#ff99ac", p: 1.9 },
+        { y: vh * 0.62, amp: 60, freq: 0.0052, w: 38, c1: "#f9d423", c2: "#ff4e50", p: 3.1 },
+        { y: vh * 0.25, amp: 45, freq: 0.0048, w: 24, c1: "#38ef7d", c2: "#11998e", p: 4.5 }
+      ];
+      ribbons.forEach(r => {
+        const lg = c.createLinearGradient(0, 0, vw, 0);
+        lg.addColorStop(0, r.c1); lg.addColorStop(1, r.c2);
+        c.beginPath();
+        for (let x = -20; x <= vw + 20; x += 14) {
+          const y = r.y + Math.sin(x * r.freq + r.p) * r.amp;
+          if (x === -20) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        c.strokeStyle = lg; c.lineWidth = r.w; c.lineCap = "round"; c.globalAlpha = 0.86; c.stroke();
+        c.strokeStyle = "rgba(255,255,255,0.45)"; c.lineWidth = 3; c.stroke();
+        c.globalAlpha = 1;
+      });
+
+      // Crisp white desktop wordmark behind glass to show dramatic magnification/bending
+      c.fillStyle = "rgba(255,255,255,0.16)";
+      c.font = `800 ${Math.round(Math.min(vw * 0.14, 150))}px system-ui, sans-serif`;
+      c.textAlign = "center";
+      c.fillText("PLASMA", vw * 0.44, vh * 0.47);
+      c.fillText("LIQUID", vw * 0.44, vh * 0.66);
+
+      // Sharp glowing bokeh discs
+      const discs = [
+        [vw * 0.22, vh * 0.28, 34, "#ff6a88"],
+        [vw * 0.58, vh * 0.30, 44, "#4facfe"],
+        [vw * 0.36, vh * 0.72, 30, "#f9d423"],
+        [vw * 0.18, vh * 0.58, 22, "#38ef7d"]
+      ];
+      discs.forEach(([x, y, r, col]) => {
+        c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+        c.fillStyle = col; c.fill();
+        c.lineWidth = 2; c.strokeStyle = "rgba(255,255,255,0.75)"; c.stroke();
+      });
+
+    } else if (kind === "aurora") {
+      c.fillStyle = "#080b12"; c.fillRect(0, 0, vw, vh);
+      // Perspective neon diagonal stripes
+      for (let i = -vh; i < vw + vh; i += 44) {
+        c.strokeStyle = (Math.floor(i / 44) % 3 === 0) ? "rgba(0,220,255,0.52)" :
+                        (Math.floor(i / 44) % 3 === 1) ? "rgba(255,80,170,0.45)" : "rgba(255,255,255,0.14)";
+        c.lineWidth = 4;
+        c.beginPath(); c.moveTo(i, 0); c.lineTo(i - vh * 0.65, vh); c.stroke();
+      }
+      const rg = c.createRadialGradient(vw * 0.42, vh * 0.45, 20, vw * 0.42, vh * 0.45, vw * 0.38);
+      rg.addColorStop(0, "rgba(255,210,120,0.45)"); rg.addColorStop(1, "transparent");
+      c.fillStyle = rg; c.fillRect(0, 0, vw, vh);
+
+    } else if (kind === "daylight") {
+      const g = c.createLinearGradient(0, 0, vw, vh);
+      g.addColorStop(0, "#dbeafe"); g.addColorStop(0.5, "#f8fafc"); g.addColorStop(1, "#e2e8f0");
+      c.fillStyle = g; c.fillRect(0, 0, vw, vh);
+      // Bold colorful geometric arches (Apple light-mode showcase)
+      const shapes = [
+        [vw * 0.25, vh * 0.38, 130, "#3b82f6"],
+        [vw * 0.48, vh * 0.42, 115, "#f97316"],
+        [vw * 0.36, vh * 0.62, 105, "#10b981"],
+        [vw * 0.62, vh * 0.56, 95, "#ec4899"]
+      ];
+      shapes.forEach(([x, y, r, col]) => {
+        c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+        c.fillStyle = col; c.globalAlpha = 0.72; c.fill();
+      });
+      c.globalAlpha = 1;
+      c.strokeStyle = "rgba(15,23,42,0.12)"; c.lineWidth = 1.5;
+      for (let x = 0; x < vw; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, vh); c.stroke(); }
+      for (let y = 0; y < vh; y += 40) { c.beginPath(); c.moveTo(0, y); c.lineTo(vw, y); c.stroke(); }
+      c.fillStyle = "rgba(15,23,42,0.22)";
+      c.font = `800 ${Math.round(Math.min(vw * 0.13, 130))}px system-ui, sans-serif`;
+      c.textAlign = "center";
+      c.fillText("DAYLIGHT", vw * 0.42, vh * 0.52);
+
+    } else {
+      c.fillStyle = "#12161d"; c.fillRect(0, 0, vw, vh);
+      c.strokeStyle = "rgba(255,255,255,0.11)"; c.lineWidth = 1.5;
+      for (let y = 32; y < vh; y += 36) { c.beginPath(); c.moveTo(0, y); c.lineTo(vw, y); c.stroke(); }
+      c.fillStyle = "rgba(255,255,255,0.32)";
+      c.font = `700 42px system-ui, sans-serif`;
+      c.textAlign = "left";
+      for (let row = 0; row < 12; row++) {
+        c.fillText("REAL OPTICAL REFRACTION · SDF BEVEL · DISPERSION · KDE PLASMA 6 ·", (row % 2) * -140, 62 + row * 68);
+      }
+    }
+    c.restore();
+    uploadBackdropTexture();
+    renderGlass();
+  }
+
+  /* ── WebGL1 Real Liquid Glass SDF Fragment Shader ── */
+  const gl = glCanvas.getContext("webgl", { alpha: true, premultipliedAlpha: false, antialias: true });
+  let glProg = null, bgTex = null, uniforms = {};
+
+  function initWebGL() {
+    if (!gl) {
+      toast("WebGL unavailable — using CSS fallback");
+      widget.dataset.material = "frosted";
+      return;
+    }
+    const vsSrc = `
+      attribute vec2 aPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = aPos * 0.5 + 0.5;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
+    const fsSrc = `
+      precision highp float;
+      varying vec2 vUv;
+      uniform sampler2D uBg;
+      uniform vec2 uViewport;     // full screen px
+      uniform vec4 uRect;         // widget x, y, w, h in screen px (top-left origin)
+      uniform float uRadius;      // corner radius px
+      uniform float uBevel;       // curved rim width px
+      uniform float uRefract;     // max Snell UV displacement px
+      uniform float uDispersion;  // RGB chromatic aberration strength
+      uniform float uBlur;        // interior frost blur px
+      uniform float uTintAlpha;   // subtle tint opacity
+      uniform vec3 uTintColor;    // adaptive track accent
+      uniform vec2 uLight;        // normalized pointer light pos
+      uniform float uLightMode;   // 1.0 daylight, 0.0 dark
+
+      // Exact rounded-box SDF (px)
+      float sdRoundBox(vec2 p, vec2 b, float r) {
+        vec2 q = abs(p) - b + vec2(r);
+        return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+      }
+
+      // Cheap 9-tap Poisson-ish blur kernel around refracted UV
+      vec3 sampleBlurred(vec2 uv, vec2 texel, float rad) {
+        if (rad < 0.25) return texture2D(uBg, clamp(uv, 0.001, 0.999)).rgb;
+        vec3 col = texture2D(uBg, clamp(uv, 0.001, 0.999)).rgb * 0.22;
+        vec2 r = texel * rad;
+        col += texture2D(uBg, clamp(uv + vec2( 1.0,  0.0) * r, 0.001, 0.999)).rgb * 0.11;
+        col += texture2D(uBg, clamp(uv + vec2(-1.0,  0.0) * r, 0.001, 0.999)).rgb * 0.11;
+        col += texture2D(uBg, clamp(uv + vec2( 0.0,  1.0) * r, 0.001, 0.999)).rgb * 0.11;
+        col += texture2D(uBg, clamp(uv + vec2( 0.0, -1.0) * r, 0.001, 0.999)).rgb * 0.11;
+        col += texture2D(uBg, clamp(uv + vec2( 0.72,  0.72) * r * 1.35, 0.001, 0.999)).rgb * 0.085;
+        col += texture2D(uBg, clamp(uv + vec2(-0.72,  0.72) * r * 1.35, 0.001, 0.999)).rgb * 0.085;
+        col += texture2D(uBg, clamp(uv + vec2( 0.72, -0.72) * r * 1.35, 0.001, 0.999)).rgb * 0.085;
+        col += texture2D(uBg, clamp(uv + vec2(-0.72, -0.72) * r * 1.35, 0.001, 0.999)).rgb * 0.085;
+        return col;
+      }
+
+      // Subtle anti-banding hash
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+
+      void main() {
+        vec2 halfSize = uRect.zw * 0.5;
+        vec2 localPx = vec2(vUv.x, 1.0 - vUv.y) * uRect.zw; // top-left origin px
+        vec2 p = localPx - halfSize;
+        float r = min(uRadius, min(halfSize.x, halfSize.y) - 1.0);
+        float d = sdRoundBox(p, halfSize, r);
+
+        // Smooth antialiased rounded alpha mask
+        float alpha = 1.0 - smoothstep(-1.0, 0.8, d);
+        if (alpha <= 0.001) discard;
+
+        // Analytical SDF gradient => outward edge normal
+        float eps = 1.5;
+        float dx = sdRoundBox(p + vec2(eps, 0.0), halfSize, r) - sdRoundBox(p - vec2(eps, 0.0), halfSize, r);
+        float dy = sdRoundBox(p + vec2(0.0, eps), halfSize, r) - sdRoundBox(p - vec2(0.0, eps), halfSize, r);
+        vec2 n2 = normalize(vec2(dx, dy) + 1e-5);
+
+        // Convex lens bevel profile (0 in flat center, rises steeply toward glass edge!)
+        float edgeDist = max(0.0, -d);
+        float t = clamp(1.0 - edgeDist / max(8.0, uBevel), 0.0, 1.0);
+        // Smooth optical dome curve (approximates glass meniscus slope)
+        float dome = pow(t, 2.15);
+        // Slight interior magnification across the whole slab
+        vec2 magOffset = -p / max(halfSize.x, halfSize.y) * (uRefract * 0.14);
+
+        // Screen-space UV of this pixel
+        vec2 screenPx = uRect.xy + localPx;
+        vec2 baseUv = screenPx / uViewport;
+        vec2 texel = 1.0 / uViewport;
+
+        // Snell-style inward refraction offset + RGB chromatic dispersion!
+        vec2 dispDir = -n2 * (dome * uRefract) + magOffset;
+        vec2 uvR = baseUv + (dispDir * (1.0 + uDispersion * 0.055)) * texel;
+        vec2 uvG = baseUv + dispDir * texel;
+        vec2 uvB = baseUv + (dispDir * (1.0 - uDispersion * 0.055)) * texel;
+
+        // Slight extra clarity right on the bevel edge so refraction reads razor sharp!
+        float localBlur = uBlur * (1.0 - dome * 0.72);
+        vec3 col;
+        col.r = sampleBlurred(uvR, texel, localBlur).r;
+        col.g = sampleBlurred(uvG, texel, localBlur).g;
+        col.b = sampleBlurred(uvB, texel, localBlur).b;
+
+        // Subtle saturation lift like Apple Liquid Glass
+        float lum = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(vec3(lum), col, 1.24);
+
+        // Adaptive translucent body tint
+        vec3 bodyTint = mix(vec3(0.08, 0.10, 0.15), vec3(0.97, 0.98, 1.0), uLightMode);
+        bodyTint = mix(bodyTint, uTintColor, 0.34);
+        col = mix(col, bodyTint, uTintAlpha * (0.72 + 0.28 * (1.0 - dome)));
+
+        // Interactive Fresnel specular highlight along curved bevel
+        vec2 lightVec = normalize((uLight - vec2(0.5)) * 2.0 + vec2(-0.55, -0.75));
+        float facing = clamp(dot(n2, lightVec), 0.0, 1.0);
+        float backFacing = clamp(dot(n2, -lightVec), 0.0, 1.0);
+        float rimBand = smoothstep(0.45, 0.98, t);
+        float hairline = smoothstep(-2.4, -0.6, d) * (1.0 - smoothstep(-0.6, 0.6, d));
+
+        // Top-left bright specular + bottom-right caustic bounce
+        col += vec3(1.0) * (pow(facing, 1.8) * rimBand * 0.42 + hairline * (0.28 + 0.55 * facing));
+        col += mix(vec3(0.72, 0.88, 1.0), uTintColor, 0.5) * (pow(backFacing, 2.2) * rimBand * 0.28);
+
+        // Soft pointer sheen inside the glass
+        float ptrDist = length((localPx / uRect.zw) - uLight);
+        col += vec3(1.0) * exp(-ptrDist * ptrDist * 6.5) * 0.08;
+
+        // Tiny dithering to prevent gradient banding
+        col += (hash(localPx) - 0.5) * 0.008;
+
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), alpha);
+      }
+    `;
+
+    const compile = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+      return s;
+    };
+    glProg = gl.createProgram();
+    gl.attachShader(glProg, compile(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(glProg, compile(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(glProg);
+    gl.useProgram(glProg);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(glProg, "aPos");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+    bgTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, bgTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+    ["uBg","uViewport","uRect","uRadius","uBevel","uRefract","uDispersion","uBlur","uTintAlpha","uTintColor","uLight","uLightMode"]
+      .forEach(n => uniforms[n] = gl.getUniformLocation(glProg, n));
+  }
+
+  function uploadBackdropTexture() {
+    if (!gl || !bgTex) return;
+    gl.bindTexture(gl.TEXTURE_2D, bgTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bgCanvas);
+  }
+
+  function renderGlass() {
+    if (!gl || !glProg) return;
+    if (state.mat !== "liquid" && state.mat !== "crystal") return;
+    const rect = widget.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (glCanvas.width !== w || glCanvas.height !== h) {
+      glCanvas.width = w; glCanvas.height = h;
+    }
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(glProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, bgTex);
+    gl.uniform1i(uniforms.uBg, 0);
+    gl.uniform2f(uniforms.uViewport, window.innerWidth, window.innerHeight);
+    gl.uniform4f(uniforms.uRect, rect.left, rect.top, rect.width, rect.height);
+    gl.uniform1f(uniforms.uRadius, state.radius);
+    gl.uniform1f(uniforms.uBevel, state.bevel);
+    gl.uniform1f(uniforms.uRefract, state.refract);
+    gl.uniform1f(uniforms.uDispersion, state.disp);
+    gl.uniform1f(uniforms.uBlur, state.blur);
+    gl.uniform1f(uniforms.uTintAlpha, state.tint);
+    const tr = TRACKS[state.tr].accent;
+    gl.uniform3f(uniforms.uTintColor, tr[0]/255, tr[1]/255, tr[2]/255);
+    gl.uniform2f(uniforms.uLight, state.pointerX, state.pointerY);
+    gl.uniform1f(uniforms.uLightMode, state.wall === "daylight" ? 1.0 : 0.0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  /* ── Artwork Thumbnail ── */
+  const artCtx = document.getElementById("art-canvas").getContext("2d");
+  function drawArt(colors) {
+    const g = artCtx.createLinearGradient(0, 0, 96, 96);
+    g.addColorStop(0, colors[0]); g.addColorStop(0.55, colors[1]); g.addColorStop(1, colors[2]);
+    artCtx.fillStyle = g; artCtx.fillRect(0, 0, 96, 96);
+    const rg = artCtx.createRadialGradient(64, 28, 2, 64, 28, 52);
+    rg.addColorStop(0, colors[3]); rg.addColorStop(1, "transparent");
+    artCtx.fillStyle = rg; artCtx.fillRect(0, 0, 96, 96);
+    artCtx.beginPath(); artCtx.arc(48, 52, 22, 0, Math.PI * 2);
+    artCtx.strokeStyle = "rgba(255,255,255,0.5)"; artCtx.lineWidth = 2.2; artCtx.stroke();
+  }
+
+  /* ── Load Lyrics ── */
+  let lineEls = [];
+  function loadTrack(idx) {
+    state.tr = idx;
+    state.posMs = 0;
+    state.activeLine = -1;
+    const tr = TRACKS[idx];
+    document.getElementById("t-title").textContent = tr.title;
+    document.getElementById("t-artist").textContent = tr.artist;
+    document.getElementById("t-badge").textContent = tr.badge;
+    document.getElementById("t-dur").textContent = fmt(tr.dur);
+    document.documentElement.style.setProperty("--accent", `rgb(${tr.accent.join(",")})`);
+    document.documentElement.style.setProperty("--accent-rgb", tr.accent.join(","));
+    drawArt(tr.art);
+    trackEl.innerHTML = "";
+    lineEls = tr.lines.map((line) => {
+      const div = document.createElement("div");
+      div.className = `l-row ${tr.cls}`;
+      div.dir = tr.dir;
+      let wordEls = [];
+      if (tr.mode === "word") {
+        line.words.forEach((w, wi) => {
+          const sp = document.createElement("span");
+          sp.className = "w-word";
+          sp.textContent = w[0];
+          div.appendChild(sp);
+          if (wi < line.words.length - 1) div.appendChild(document.createTextNode(" "));
+          wordEls.push({ el: sp, s: w[1], e: w[2] });
+        });
+      } else {
+        div.textContent = line.text;
+      }
+      if (line.sub) {
+        const sub = document.createElement("span");
+        sub.className = "l-sub";
+        sub.textContent = line.sub;
+        div.appendChild(sub);
+      }
+      div.addEventListener("click", (e) => {
+        if (didDrag) return;
+        e.stopPropagation();
+        state.posMs = line.t;
+        if (!state.playing) setPlaying(true);
+        syncLyrics(true);
+      });
+      trackEl.appendChild(div);
+      return { el: div, line, wordEls };
+    });
+    renderGlass();
+    syncLyrics(true);
+  }
+
+  function fmt(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  function syncLyrics(force = false) {
+    const tr = TRACKS[state.tr];
+    const eff = Math.max(0, Math.min(tr.dur, state.posMs + state.offsetMs));
+    document.getElementById("t-cur").textContent = fmt(state.posMs);
+    document.getElementById("scrub-fill").style.width = `${(state.posMs / tr.dur) * 100}%`;
+
+    let active = 0;
+    for (let i = 0; i < tr.lines.length; i++) {
+      if (eff >= tr.lines[i].t) active = i; else break;
+    }
+    if (active !== state.activeLine || force) {
+      state.activeLine = active;
+      lineEls.forEach((item, i) => {
+        const d = Math.abs(i - active);
+        item.el.classList.toggle("active", i === active);
+        item.el.classList.toggle("near", d === 1);
+        item.el.classList.toggle("far", d >= 2);
+      });
+      const cur = lineEls[active];
+      if (cur) {
+        const y = vpEl.clientHeight / 2 - (cur.el.offsetTop + cur.el.offsetHeight / 2);
+        trackEl.style.transform = `translate3d(0, ${Math.round(y)}px, 0)`;
+        document.getElementById("panel-lyric").textContent =
+          tr.mode === "word" ? cur.line.words.map(w => w[0]).join(" ") : cur.line.text;
+      }
+    }
+    if (tr.mode === "word" && lineEls[active]) {
+      lineEls[active].wordEls.forEach(w => {
+        const p = Math.max(0, Math.min(1, (eff - w.s) / Math.max(1, w.e - w.s)));
+        w.el.style.setProperty("--p", `${(p * 100).toFixed(1)}%`);
+      });
+    }
+  }
+
+  /* ── Material Presets (instant side-by-side comparison) ── */
+  function setMaterial(mat) {
+    state.mat = mat;
+    widget.dataset.material = mat;
+    document.querySelectorAll("[data-mat]").forEach(b => b.classList.toggle("active", b.dataset.mat === mat));
+    if (mat === "liquid") {
+      state.refract = 28; state.disp = 3.2; state.bevel = 44; state.blur = 8; state.tint = 0.14;
+      document.getElementById("t-badge").textContent = "SDF · WebGL";
+    } else if (mat === "crystal") {
+      state.refract = 42; state.disp = 6.0; state.bevel = 58; state.blur = 1.5; state.tint = 0.05;
+      document.getElementById("t-badge").textContent = "Crystal · Clear";
+    } else if (mat === "frosted") {
+      document.getElementById("t-badge").textContent = "Plain Blur";
+    }
+    syncSliders();
+    renderGlass();
+  }
+
+  function syncSliders() {
+    const map = [
+      ["r-refract", "v-refract", state.refract, v => `${v} px`],
+      ["r-disp", "v-disp", state.disp, v => `${v}`],
+      ["r-bevel", "v-bevel", state.bevel, v => `${v} px`],
+      ["r-blur", "v-blur", state.blur, v => `${v} px`],
+      ["r-tint", "v-tint", Math.round(state.tint * 100), v => `${v}%`],
+      ["r-rad", "v-rad", state.radius, v => `${v} px`]
+    ];
+    map.forEach(([id, lbl, val, fn]) => {
+      document.getElementById(id).value = val;
+      document.getElementById(lbl).textContent = fn(val);
+    });
+  }
+
+  /* ── Visibility & Animation Loop ── */
+  function setPlaying(p) {
+    state.stopped = false; state.playing = p;
+    widget.classList.remove("hidden");
+    widget.classList.toggle("dimmed", !p);
+    document.getElementById("btn-play").textContent = p ? "Pause" : "Play";
+    document.getElementById("w-play").textContent = p ? "❚❚" : "▶";
+  }
+
+  function tick(now) {
+    const dt = Math.min(80, now - state.lastFrame);
+    state.lastFrame = now;
+    if (state.loading) {
+      const ph = (now - state.waveStart) / 170;
+      bars.forEach((b, i) => {
+        const k = i - 3;
+        const pulse = 0.5 + 0.5 * Math.cos(ph - k * 0.82);
+        b.style.height = `${6 + (26 - 4 * Math.abs(k)) * pulse}px`;
+        b.style.opacity = `${0.35 + 0.6 * pulse}`;
+      });
+    } else if (state.playing && !state.stopped) {
+      state.posMs += dt;
+      if (state.posMs >= TRACKS[state.tr].dur) state.posMs = 0;
+      syncLyrics();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  /* ── Smooth 1:1 Top-Left Drag & Resize (NO glitches!) ── */
+  let drag = null, didDrag = false;
+  widget.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button, .scrub, #resize-grip")) return;
+    didDrag = false;
+    drag = { sx: e.clientX, sy: e.clientY, l: widget.offsetLeft, t: widget.offsetTop };
+    widget.classList.add("dragging");
+    widget.setPointerCapture(e.pointerId);
+    document.getElementById("hint-pill").classList.add("hide");
+  });
+  widget.addEventListener("pointermove", (e) => {
+    const rect = widget.getBoundingClientRect();
+    state.pointerX = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    state.pointerY = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+    if (drag) {
+      const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (Math.abs(dx) + Math.abs(dy) > 3) didDrag = true;
+      const nx = Math.max(8, Math.min(window.innerWidth - rect.width - 8, drag.l + dx));
+      const ny = Math.max(58, Math.min(window.innerHeight - rect.height - 58, drag.t + dy));
+      widget.style.left = `${Math.round(nx)}px`;
+      widget.style.top = `${Math.round(ny)}px`;
+    }
+    renderGlass();
+  });
+  const endDrag = () => { drag = null; widget.classList.remove("dragging"); };
+  widget.addEventListener("pointerup", endDrag);
+  widget.addEventListener("pointercancel", endDrag);
+
+  let rsz = null;
+  const grip = document.getElementById("resize-grip");
+  grip.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    rsz = { sx: e.clientX, sy: e.clientY, w: widget.offsetWidth, h: widget.offsetHeight };
+    grip.setPointerCapture(e.pointerId);
+  });
+  grip.addEventListener("pointermove", (e) => {
+    if (!rsz) return;
+    const nw = Math.max(260, Math.min(window.innerWidth - widget.offsetLeft - 12, rsz.w + (e.clientX - rsz.sx)));
+    const nh = Math.max(92, Math.min(window.innerHeight - widget.offsetTop - 60, rsz.h + (e.clientY - rsz.sy)));
+    widget.style.width = `${Math.round(nw)}px`;
+    widget.style.height = `${Math.round(nh)}px`;
+    renderGlass();
+    syncLyrics(true);
+  });
+  grip.addEventListener("pointerup", () => { rsz = null; });
+
+  /* ── Layout Switcher ── */
+  function setLayout(l) {
+    state.layout = l;
+    widget.dataset.layout = l;
+    const panelMode = l === "panel";
+    widget.classList.toggle("panel-docked", panelMode);
+    document.getElementById("panel-pill").classList.toggle("show", panelMode);
+    if (l === "compact") { widget.style.width = "520px"; widget.style.height = "112px"; }
+    else if (l === "liquid") { widget.style.width = "600px"; widget.style.height = "248px"; }
+    else if (l === "expanded") { widget.style.width = "640px"; widget.style.height = "380px"; }
+    document.querySelectorAll("[data-layout]").forEach(b => {
+      if (b.tagName === "BUTTON") b.classList.toggle("active", b.dataset.layout === l);
+    });
+    renderGlass(); syncLyrics(true);
+  }
+
+  /* ── Wire Buttons & Sliders ── */
+  document.querySelectorAll("[data-mat]").forEach(b => b.onclick = () => setMaterial(b.dataset.mat));
+  document.querySelectorAll("[data-wall]").forEach(b => b.onclick = () => {
+    document.querySelectorAll("[data-wall]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    state.wall = b.dataset.wall;
+    drawWallpaper(state.wall);
+  });
+  document.querySelectorAll("[data-layout]").forEach(b => {
+    if (b.tagName === "BUTTON") b.onclick = () => setLayout(b.dataset.layout);
+  });
+  document.getElementById("panel-pill").onclick = () => setLayout("liquid");
+  document.querySelectorAll("[data-tr]").forEach(b => b.onclick = () => {
+    document.querySelectorAll("[data-tr]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    loadTrack(Number(b.dataset.tr)); setPlaying(true);
+  });
+
+  const bindR = (id, lbl, fmtFn, fn) => {
+    document.getElementById(id).addEventListener("input", e => {
+      const v = Number(e.target.value);
+      document.getElementById(lbl).textContent = fmtFn(v);
+      fn(v); renderGlass();
+    });
+  };
+  bindR("r-refract", "v-refract", v => `${v} px`, v => state.refract = v);
+  bindR("r-disp", "v-disp", v => `${v}`, v => state.disp = v);
+  bindR("r-bevel", "v-bevel", v => `${v} px`, v => state.bevel = v);
+  bindR("r-blur", "v-blur", v => `${v} px`, v => state.blur = v);
+  bindR("r-tint", "v-tint", v => `${v}%`, v => state.tint = v / 100);
+  bindR("r-rad", "v-rad", v => `${v} px`, v => {
+    state.radius = v;
+    document.documentElement.style.setProperty("--radius", `${v}px`);
+  });
+  bindR("r-off", "v-off", v => `${v > 0 ? "+" : ""}${v} ms`, v => { state.offsetMs = v; syncLyrics(true); });
+  bindR("r-fsize", "v-fsize", v => `${v} px`, v => { document.documentElement.style.setProperty("--lyric-size", `${v}px`); syncLyrics(true); });
+
+  document.getElementById("btn-play").onclick = () => state.stopped ? setPlaying(true) : setPlaying(!state.playing);
+  document.getElementById("w-play").onclick = () => state.stopped ? setPlaying(true) : setPlaying(!state.playing);
+  document.getElementById("btn-stop").onclick = () => { state.stopped = true; state.playing = false; widget.classList.add("hidden"); toast("Stopped — widget completely invisible"); };
+  document.getElementById("btn-edit").onclick = (e) => {
+    state.editMode = !state.editMode;
+    document.body.classList.toggle("edit-mode", state.editMode);
+    e.currentTarget.classList.toggle("active", state.editMode);
+  };
+  document.getElementById("btn-drawer").onclick = (e) => {
+    const closed = document.getElementById("drawer").classList.toggle("closed");
+    e.currentTarget.classList.toggle("active", !closed);
+  };
+  document.getElementById("btn-close-d").onclick = () => {
+    document.getElementById("drawer").classList.add("closed");
+    document.getElementById("btn-drawer").classList.remove("active");
+  };
+  document.getElementById("w-prev").onclick = () => { loadTrack((state.tr + TRACKS.length - 1) % TRACKS.length); setPlaying(true); };
+  document.getElementById("w-next").onclick = () => { loadTrack((state.tr + 1) % TRACKS.length); setPlaying(true); };
+  document.getElementById("w-load").onclick = () => {
+    state.loading = true; state.waveStart = performance.now();
+    trackEl.style.opacity = "0";
+    setTimeout(() => loaderEl.classList.add("show"), 260);
+    setTimeout(() => { state.loading = false; loaderEl.classList.remove("show"); trackEl.style.opacity = "1"; }, 1800);
+  };
+  document.getElementById("scrub").addEventListener("click", e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    state.posMs = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * TRACKS[state.tr].dur;
+    syncLyrics(true);
+  });
+
+  // Tabs
+  document.querySelectorAll(".d-tab").forEach(t => t.onclick = () => {
+    document.querySelectorAll(".d-tab").forEach(x => x.classList.remove("active"));
+    document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
+    t.classList.add("active");
+    document.getElementById(`pane-${t.dataset.tab}`).classList.add("active");
+  });
+
+  // Detection simulator
+  const plist = document.getElementById("plist");
+  SESSIONS.forEach((s, i) => {
+    const ok = s.score >= 50;
+    const div = document.createElement("div");
+    div.className = `p-item ${i === 0 ? "sel" : ""}`;
+    div.innerHTML = `<div><strong>${s.app}</strong><div style="opacity:.65;font-size:10px;">${s.desc}</div></div><span class="pill ${ok ? "ok" : "no"}">${s.score}</span>`;
+    div.onclick = () => {
+      plist.querySelectorAll(".p-item").forEach(x => x.classList.remove("sel"));
+      div.classList.add("sel");
+      document.getElementById("p-reason").innerHTML = `<strong>${s.app}:</strong> ${s.why}`;
+      if (ok) { loadTrack(s.tr); setPlaying(true); }
+      else { state.stopped = true; state.playing = false; widget.classList.add("hidden"); toast(`${s.app} ignored — hidden`); }
+    };
+    plist.appendChild(div);
+  });
+
+  // Center widget cleanly on desktop canvas on initial open
+  function placeWidget() {
+    const w = Math.min(600, Math.max(300, window.innerWidth - 360));
+    widget.style.width = `${w}px`;
+    const left = window.innerWidth > 900 ? Math.max(40, (window.innerWidth - 310 - w) / 2) : (window.innerWidth - w) / 2;
+    widget.style.left = `${Math.round(left)}px`;
+    widget.style.top = `${Math.round(Math.max(96, (window.innerHeight - 248) * 0.44))}px`;
+  }
+
+  window.addEventListener("resize", () => { drawWallpaper(state.wall); renderGlass(); syncLyrics(true); });
+  setInterval(() => {
+    document.getElementById("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  }, 15000);
+  document.getElementById("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+
+  /* ── Boot ── */
+  initWebGL();
+  placeWidget();
+  drawWallpaper(state.wall);
+  loadTrack(0);
+  syncSliders();
+  renderGlass();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

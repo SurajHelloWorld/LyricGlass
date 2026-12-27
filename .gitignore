@@ -1,0 +1,31 @@
+# Build outputs
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+*.o
+*.so
+*.a
+*.qsb
+*.plasmoid
+*.rpm
+*.srpm
+
+# Qt / IDE
+*.user
+*.autosave
+.cache/
+.vscode/
+.idea/
+compile_commands.json
+
+# OS / misc
+.DS_Store
+*~
+*.swp
+
+# Local secrets & provider configs (never commit!)
+*.contact
+*.key
+*.token
+.env
