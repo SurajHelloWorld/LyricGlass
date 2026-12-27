@@ -1,179 +1,235 @@
 #version 440
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 SurajHelloWorld
-// Genuine SDF Liquid Glass fragment shader for Qt 6 ShaderEffect (compiled with qsb).
-// Features:
-//   - Spherical-cap rounded-box SDF meniscus & analytical surface normal
-//   - Snell-style inward UV refraction & convex lens magnification
-//   - Smooth RGB chromatic dispersion around curved optical rim
-//   - 21-tap golden-angle Vogel spiral interior frosted blur (zero cross banding)
-//   - Sharp Fresnel specular rim, internal caustic bounce & hairline meniscus edge
-//   - Crystal-clear translucent optical glass fallback when no wallpaper texture exists
+
+// Liquid-glass fragment shader — Snell-on-a-dome refraction + corner specular.
+//
+// Ported from iyinchao/liquid-glass-studio's fragment-main.glsl with extras.
+// Key ideas:
+//   * Edge refraction uses Snell's law through a dome-shaped bevel:
+//         sinθI = (1 - t)^2      where t = 0..1 across the edge band
+//         θT    = asin(sinθI / IOR)
+//         mag   = tan(θI - θT)   // lateral shift of the refracted ray
+//   * SDF gradient is kept UNNORMALIZED and its magnitude is reused as a
+//     corner-AA gate.
+//   * Chromatic dispersion: R/B sampled at an extra offset along the
+//     refraction direction, scaled by how deep we are in the edge band.
+//   * Free-following specular: on hover, a primary highlight follows the
+//     cursor with exponential arc-length taper; a secondary highlight
+//     appears at the antipodal point at ~65% intensity.
+//
+// qt_TexCoord0 is widget-local UV (0..1).
+// uvOffset/uvScale map widget UV -> wallpaper UV.
 
 layout(location = 0) in vec2 qt_TexCoord0;
 layout(location = 0) out vec4 fragColor;
 
 layout(std140, binding = 0) uniform buf {
-    mat4 qt_Matrix;
+    mat4  qt_Matrix;
     float qt_Opacity;
-    vec2 uViewport;
-    vec2 uWidgetPos;
-    vec2 uWidgetSize;
-    float uRadius;
-    float uBevel;
-    float uRefract;
-    float uDispersion;
-    float uBlur;
-    float uTintAlpha;
-    vec4 uTintColor;
-    vec2 uLight;
-    float uLightMode;
-    float uHasTexture;
+    vec2  size;              // widget size in px
+    float radius;            // corner radius in px
+    float roundness;         // superellipse exponent; 2 = circle, 5 ≈ iOS squircle
+    float refractThickness;  // edge band width in px
+    float refractIOR;
+    float refractScale;
+    float chromaStrength;    // 0..1 chromatic aberration
+    vec4  tint;
+    vec4  tintBottom;
+    vec2  uvOffset;
+    vec2  uvScale;
+    vec2  mousePos;          // widget-local UV (0..1); (-1,-1) = no mouse
+    float mouseFade;         // 0..1 hover fade
+    float specStrength;      // 0..1 intensity
+    vec4  overlayDarken;     // rgb = target blend color, a = band height (0 = off)
 };
 
-layout(binding = 1) uniform sampler2D uBg;
+layout(binding = 1) uniform sampler2D backdrop;
 
-float sdRoundBox(vec2 p, vec2 b, float r) {
+// --- Shape SDF: superellipse-cornered rounded rect (squircle) ---
+
+// Squircle / rounded-box SDF with analytic gradient.
+//
+// Returns vec3(d, nx, ny) where (nx, ny) is the unit outward normal.
+//
+//   q     = |p| - b + r
+//   arc   = (qx^n + qy^n)^(1/n)   — qx = max(q.x, 0), qy = max(q.y, 0)
+//   d_rel = min(max(q.x, q.y), 0) + arc - r
+//   d     = d_rel / |∇|           — normalize to unit-gradient distance
+//
+// Fast paths:
+//   * Interior (qx == 0 && qy == 0): level-set slope is 1 from the
+//     min/max term; no pow() needed.
+//   * Straight edge (exactly one of qx/qy is zero): p-norm collapses to
+//     |q.x| or |q.y|; gradient is axis-aligned; no pow() needed.
+//   * Corner wedge (both qx > 0 && qy > 0): p-norm and analytic
+//     gradient.
+//
+// Sign convention: normal flipped by sign(p) at return time so it
+// points outward in original p-space (q uses abs(p)).
+vec3 sceneSDFAndNormal(vec2 p) {
+    vec2 b = size * 0.5;
+    float n = max(roundness, 2.0);
+    float r = clamp(radius, 0.0, min(b.x, b.y));
+
     vec2 q = abs(p) - b + vec2(r);
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+    float qx = max(q.x, 0.0);
+    float qy = max(q.y, 0.0);
+
+    float d;
+    vec2 nrm;
+
+    if (qx <= 0.0 && qy <= 0.0) {
+        // Interior: nearest silhouette is the straight edge. Level-set
+        // slope is 1 already; normal is the axis with the larger q.
+        d = max(q.x, q.y) - r;
+        nrm = q.x >= q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    } else if (qx == 0.0) {
+        // Top/bottom straight edge past the corner box.
+        d = qy - r;
+        nrm = vec2(0.0, 1.0);
+    } else if (qy == 0.0) {
+        // Left/right straight edge past the corner box.
+        d = qx - r;
+        nrm = vec2(1.0, 0.0);
+    } else {
+        // Corner wedge: both qx, qy > 0.
+        float qxn = pow(qx, n);
+        float qyn = pow(qy, n);
+        float arc = pow(qxn + qyn, 1.0 / n);
+        // ∂arc/∂x = (qx/arc)^(n-1); same for y.
+        float gx = pow(qx / arc, n - 1.0);
+        float gy = pow(qy / arc, n - 1.0);
+        float gradLen = sqrt(gx*gx + gy*gy);
+        d   = (arc - r) / max(gradLen, 1e-3);
+        nrm = vec2(gx, gy) / max(gradLen, 1e-3);
+    }
+
+    // q uses abs(p); flip the normal back to original-space signs.
+    nrm *= sign(p + vec2(1e-20));
+    return vec3(d, nrm);
 }
 
-// 21-tap golden-angle Vogel disk blur — silky frosted glass with zero cross-kernel artifacts.
-vec3 sampleVogelBlur(vec2 uv, vec2 texel, float radiusPx) {
-    vec2 cUv = clamp(uv, vec2(0.001), vec2(0.999));
-    if (radiusPx < 0.35) {
-        return texture(uBg, cUv).rgb;
-    }
-    const float GOLDEN_ANGLE = 2.39996323;
-    const int TAPS = 21;
-    vec3 acc = vec3(0.0);
-    float wSum = 0.0;
-    for (int i = 0; i < TAPS; ++i) {
-        float fi = float(i);
-        float frac = sqrt((fi + 0.5) / float(TAPS));
-        float theta = fi * GOLDEN_ANGLE;
-        vec2 offset = vec2(cos(theta), sin(theta)) * (frac * radiusPx) * texel;
-        // Soft Gaussian-like radial weight
-        float w = exp(-frac * frac * 1.45);
-        acc += texture(uBg, clamp(uv + offset, vec2(0.001), vec2(0.999))).rgb * w;
-        wSum += w;
-    }
-    return acc / max(wSum, 1e-4);
+// Distance-only helper for the silhouette mask / outside test.
+float sceneSDF(vec2 p) {
+    return sceneSDFAndNormal(p).x;
 }
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+vec3 sampleBackdrop(vec2 localUV) {
+    vec2 wpUV = clamp(uvOffset + localUV * uvScale, vec2(0.0), vec2(1.0));
+    return texture(backdrop, wpUV).rgb;
+}
+
+// Free-following border specular. A primary highlight tracks the
+// cursor (or rests at TL); a secondary highlight appears at the
+// antipodal point at reduced intensity. Both attenuate exponentially
+// from their respective positions.
+vec3 cornerSpec(vec2 p, float depthPx) {
+    if (specStrength <= 0.0) return vec3(0.0);
+
+    const float MAX_STROKE_PX = 3.0;
+    const float FEATHER_PX    = 2.0;
+    const float SECONDARY_INT = 0.65;
+
+    vec2 b = size * 0.5;
+
+    vec2 restLight = vec2(-b.x, b.y) * 1.2;
+    bool hovering  = mouseFade > 0.0 && mousePos.x >= 0.0 && mousePos.y >= 0.0;
+    vec2 cursorPx  = (mousePos - vec2(0.5)) * size;
+    vec2 lightPx   = hovering ? mix(restLight, cursorPx, mouseFade) : restLight;
+
+    vec2 antiLight = -lightPx;
+
+    float taper = max(size.x, size.y) * 0.7;
+    float primaryAtt   = exp(-distance(p, lightPx)   / taper);
+    float secondaryAtt = exp(-distance(p, antiLight)  / taper) * SECONDARY_INT;
+
+    float tPx = max(primaryAtt, secondaryAtt) * MAX_STROKE_PX;
+    float stroke = 1.0 - smoothstep(tPx - FEATHER_PX, tPx, depthPx);
+
+    float I = stroke * specStrength * 0.55;
+    return vec3(1.0, 0.98, 0.94) * I;
+}
+
+vec3 edgeSpec(vec2 ndir, float depthPx) {
+    if (specStrength <= 0.0) return vec3(0.0);
+
+    // A very shallow lip highlight around the silhouette. Directional
+    // weighting keeps it from becoming a flat white outline.
+    float lip = 1.0 - smoothstep(0.0, 3.0, max(depthPx, 0.0));
+    vec2 lightDir = normalize(vec2(-0.45, 0.90));
+    float facing = 0.35 + 0.65 * clamp(dot(ndir, lightDir) * 0.5 + 0.5, 0.0, 1.0);
+    float I = lip * facing * specStrength * 0.10;
+    return vec3(1.0, 0.98, 0.94) * I;
 }
 
 void main() {
-    vec2 halfSize = uWidgetSize * 0.5;
-    vec2 localPx = qt_TexCoord0 * uWidgetSize;
-    vec2 p = localPx - halfSize;
-    float r = min(uRadius, min(halfSize.x, halfSize.y) - 1.0);
-    float d = sdRoundBox(p, halfSize, r);
+    vec2 uv = qt_TexCoord0;
+    vec2 p  = (uv - vec2(0.5)) * size;
+    vec3 dn = sceneSDFAndNormal(p);
+    float d = dn.x;
+    vec2 ndir = dn.yz;
 
-    // Smooth anti-aliased rounded mask
-    float alpha = 1.0 - smoothstep(-1.0, 0.75, d);
-    if (alpha <= 0.001) {
+    // Outside the shape (past the feather band): fully transparent.
+    if (d > 1.5) {
         fragColor = vec4(0.0);
         return;
     }
 
-    // Analytical gradient normal of rounded-box SDF
-    float eps = 1.25;
-    float dx = sdRoundBox(p + vec2(eps, 0.0), halfSize, r) - sdRoundBox(p - vec2(eps, 0.0), halfSize, r);
-    float dy = sdRoundBox(p + vec2(0.0, eps), halfSize, r) - sdRoundBox(p - vec2(0.0, eps), halfSize, r);
-    vec2 n2 = normalize(vec2(dx, dy) + vec2(1e-5));
-
-    // Spherical-cap lens thickness profile: steep bend near the rim, gently flat across the interior.
-    float edgeDist = max(0.0, -d);
-    float bevelW = max(10.0, uBevel);
-    float t = clamp(1.0 - edgeDist / bevelW, 0.0, 1.0);
-    // Smooth convex dome curve (Apple Liquid Glass meniscus)
-    float dome = 1.0 - sqrt(max(0.0, 1.0 - t * t));
-    float rimSteep = pow(t, 2.6);
-
-    vec2 lightVec = normalize((uLight - vec2(0.5)) * 1.45 + vec2(-0.55, -0.82));
-    float facing = clamp(dot(n2, lightVec), 0.0, 1.0);
-    float backFacing = clamp(dot(n2, -lightVec), 0.0, 1.0);
-
     vec3 col;
-    float outAlpha = alpha;
+    float depthPx = -d;
 
-    if (uHasTexture > 0.5) {
-        vec2 safeViewport = max(uViewport, vec2(1.0));
-        vec2 texel = 1.0 / safeViewport;
-        vec2 baseUv = (uWidgetPos + localPx) / safeViewport;
+    bool canRefract = refractThickness > 0.0;
 
-        // Subtle whole-pill lens magnification + strong inward refraction along curved meniscus
-        vec2 normP = p / max(halfSize, vec2(1.0));
-        vec2 magOffset = -normP * (uRefract * 0.09);
-        vec2 refractOffset = -n2 * (dome * uRefract * 1.15) + magOffset;
+    vec3 tintColor = mix(tint.rgb, tintBottom.rgb, tintBottom.a > 0.0 ? uv.y : 0.0);
+    float tintAlpha = tint.a;
 
-        // Optical RGB chromatic dispersion strongest at the steep curved rim
-        float dispScale = uDispersion * (0.38 + 0.62 * rimSteep) * 0.052;
-        vec2 uvR = baseUv + (refractOffset * (1.0 + dispScale)) * texel;
-        vec2 uvG = baseUv + refractOffset * texel;
-        vec2 uvB = baseUv + (refractOffset * (1.0 - dispScale)) * texel;
-
-        // Frosted interior, optically clearer near the curved refracting glass rim
-        float localBlur = uBlur * (1.0 - dome * 0.78);
-        vec3 sR = sampleVogelBlur(uvR, texel, localBlur);
-        vec3 sG = sampleVogelBlur(uvG, texel, localBlur);
-        vec3 sB = sampleVogelBlur(uvB, texel, localBlur);
-        col = vec3(sR.r, sG.g, sB.b);
-
-        // Vibrancy / saturation lift so refracted wallpaper glows through like real glass
-        float lum = dot(col, vec3(0.299, 0.587, 0.114));
-        col = mix(vec3(lum), col, 1.28);
-
-        // Gentle adaptive body wash (never muddy)
-        vec3 wash = mix(vec3(0.08, 0.10, 0.14), vec3(0.96, 0.98, 1.0), uLightMode);
-        wash = mix(wash, uTintColor.rgb, 0.28);
-        float bodyMix = clamp(uTintAlpha * (0.85 + 0.15 * (1.0 - dome)), 0.0, 0.45);
-        col = mix(col, wash, bodyMix);
-
-        // Subtle inner meniscus darkening right inside the bright rim for physical glass depth
-        float innerDepth = smoothstep(0.18, 0.65, t) * (1.0 - smoothstep(0.65, 0.96, t));
-        col *= 1.0 - innerDepth * (uLightMode > 0.5 ? 0.04 : 0.14);
+    if (!canRefract || depthPx >= refractThickness) {
+        // Interior: flat glass (pass-through + tint), no refraction.
+        col = sampleBackdrop(uv);
+        col = mix(col, tintColor, tintAlpha);
     } else {
-        // Truly translucent crystal-clear optical glass fallback (NO muddy opaque grey box!)
-        vec3 glassDark = mix(vec3(0.12, 0.15, 0.22), uTintColor.rgb, 0.26);
-        vec3 glassLight = mix(vec3(0.95, 0.97, 1.0), uTintColor.rgb, 0.16);
-        col = mix(glassDark, glassLight, uLightMode);
+        // --- Edge band: Snell on a dome ---
+        // Clamp t so fragments in the outer feather band (d > 0) produce
+        // valid colors; the silhouette mask alpha-blends them out.
+        float t = clamp(depthPx / refractThickness, 0.0, 1.0);
+        float sinThetaI = (1.0 - t) * (1.0 - t);
+        float thetaI = asin(clamp(sinThetaI, 0.0, 1.0));
+        float sinThetaT = sinThetaI / refractIOR;
+        float thetaT = asin(clamp(sinThetaT, 0.0, 1.0));
+        float edgeMag = tan(thetaI - thetaT);
 
-        // Subtle prismatic edge tint mimicking dispersion through clear curved glass
-        vec3 prism = mix(vec3(0.45, 0.78, 1.0), vec3(1.0, 0.62, 0.85), clamp(dot(n2, vec2(0.7, 0.7)) * 0.5 + 0.5, 0.0, 1.0));
-        col += prism * rimSteep * 0.26;
+        vec2 displacePx = -ndir * edgeMag * refractScale;
+        vec2 displaceUV = displacePx / size;
 
-        // Vertical Fresnel sheen across the curved front face
-        float topSheen = pow(clamp(1.0 - qt_TexCoord0.y, 0.0, 1.0), 2.4) * 0.16;
-        col += vec3(1.0) * topSheen;
+        float edgeWeight = 1.0 - t;
+        float chromaPx = chromaStrength * refractThickness * 0.35 * edgeWeight;
+        vec2 chromaUV = -ndir * chromaPx / size;
 
-        outAlpha = alpha * clamp(0.14 + uTintAlpha * 0.65 + rimSteep * 0.28, 0.14, 0.56);
+        col.r = sampleBackdrop(uv + displaceUV + chromaUV).r;
+        col.g = sampleBackdrop(uv + displaceUV).g;
+        col.b = sampleBackdrop(uv + displaceUV - chromaUV).b;
+
+        col = mix(col, tintColor, tintAlpha);
+
     }
 
-    // Dual-sided Fresnel specular reflections & top-left key light arc
-    float rimBand = smoothstep(0.42, 0.985, t);
-    float crispBevel = smoothstep(0.76, 0.99, t);
-    float hairline = smoothstep(-2.0, -0.55, d) * (1.0 - smoothstep(-0.55, 0.45, d));
+    // Overlay darken: bottom gradient blending toward a target color (lyrics mode)
+    if (overlayDarken.a > 0.0) {
+        float darkenT = smoothstep(1.0 - overlayDarken.a, 1.0, uv.y);
+        col = mix(col, overlayDarken.rgb, darkenT);
+    }
 
-    float keySpec = pow(facing, 1.9) * rimBand * 0.46 + pow(facing, 5.0) * crispBevel * 0.48;
-    float fillSpec = pow(backFacing, 2.2) * rimBand * 0.26;
-    col += vec3(1.0) * (keySpec + hairline * (0.24 + 0.62 * facing));
-    col += mix(vec3(0.72, 0.89, 1.0), uTintColor.rgb, 0.45) * (fillSpec + hairline * 0.16 * backFacing);
+    col += edgeSpec(ndir, depthPx);
+    col += cornerSpec(p, depthPx);
 
-    // Soft interactive sheen following the pointer like liquid glass
-    float ptrDist = length(qt_TexCoord0 - uLight);
-    col += vec3(1.0) * exp(-ptrDist * ptrDist * 5.2) * 0.07;
+    // Final AA mask at the silhouette. ~1px feather centered exactly
+    // on the geometric edge — narrower than the previous 2.5px so
+    // corners (where the AA feather covers more screen pixels per SDF
+    // unit) don't read as a bright halo against the wallpaper.
+    float mask = 1.0 - smoothstep(-0.5, 0.5, d);
 
-    // Gentle top-to-bottom internal gloss band
-    float gloss = smoothstep(0.0, 0.42, qt_TexCoord0.y) * (1.0 - smoothstep(0.0, 0.42, qt_TexCoord0.y));
-    col += vec3(1.0) * gloss * 0.06;
-
-    // Subtle film micro-dither to prevent 8-bit gradient banding
-    col += (hash(localPx) - 0.5) * 0.007;
-
-    col = clamp(col, 0.0, 1.0);
-    fragColor = vec4(col * outAlpha * qt_Opacity, outAlpha * qt_Opacity);
+    // Qt Quick blends ShaderEffect output as premultiplied alpha. The
+    // silhouette feather must premultiply RGB by the mask; otherwise
+    // fractional-alpha edge pixels still carry full tint/solid color and
+    // blend as a bright fringe, most visible around squircle corners.
+    fragColor = vec4(col * mask, mask) * qt_Opacity;
 }

@@ -709,32 +709,26 @@ PlasmoidItem {
 
         HoverHandler { id: hoverHandler }
 
-        MouseArea {
-            id: ptrTracker
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.NoButton
-            visible: fullRoot.useGlass && fullRoot.activeVisible
-        }
-
         GlassSurface {
             anchors.fill: parent
             visible: fullRoot.useGlass && fullRoot.activeVisible
+            visibilitySource: fullRoot
             containmentRef: Plasmoid.containment
             wallpaperPath: Plasmoid.configuration.wallpaperPath
             accentColor: root.resolvedAccentColor
             cornerRadius: Plasmoid.configuration.cornerRadius
+            roundness: Plasmoid.configuration.roundnessX10 / 10.0
             bevelWidth: Plasmoid.configuration.bevelWidth
-            refractionStrength: Plasmoid.configuration.refractionStrength
-            dispersionStrength: Plasmoid.configuration.dispersionStrength
-            blurStrength: Plasmoid.configuration.blurStrength
+            refractIOR: Plasmoid.configuration.refractIORx100 / 100.0
+            refractScale: Plasmoid.configuration.refractionStrength
+            chromaStrength: Math.min(1.0, Plasmoid.configuration.dispersionStrength > 1.0 ? Plasmoid.configuration.dispersionStrength / 10.0 : Plasmoid.configuration.dispersionStrength)
+            blurRadius: Plasmoid.configuration.blurStrength
+            blurAlgorithm: Plasmoid.configuration.blurAlgorithm
+            specStrength: Plasmoid.configuration.specStrengthPct / 100.0
+            realtimeRefraction: Plasmoid.configuration.realtimeRefraction
             tintOpacity: Plasmoid.configuration.glassTintOpacity
             reducedEffects: Plasmoid.configuration.reducedEffects
             trackDragPosition: root.inEditMode
-            lightNorm: Qt.point(
-                ptrTracker.containsMouse ? ptrTracker.mouseX / Math.max(1, width) : 0.32,
-                ptrTracker.containsMouse ? ptrTracker.mouseY / Math.max(1, height) : 0.22
-            )
         }
 
         // Subtle Edit Mode discoverability frame (invisible during normal use).
