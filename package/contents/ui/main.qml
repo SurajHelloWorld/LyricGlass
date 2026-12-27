@@ -2,6 +2,7 @@
 // Copyright (C) 2026 SurajHelloWorld
 import QtQuick
 import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.components as PlasmaComponents
@@ -59,16 +60,22 @@ PlasmoidItem {
         }
     ]
 
-    // Panel single-line representation
+    Plasmoid.toolTipMainText: ctrl.visible ? ctrl.trackTitle : i18n("LyricGlass")
+    Plasmoid.toolTipSubText: ctrl.visible
+        ? (ctrl.trackArtist + (ctrl.providerName.length > 0 ? " · " + ctrl.providerName : ""))
+        : i18n("Waiting for music")
+
+    // Panel single-line representation (keep root Item visible so Plasma panel geometry stays stable).
     compactRepresentation: Item {
         Layout.maximumWidth: Plasmoid.configuration.panelMaxWidth
-        Layout.preferredWidth: panelLabel.implicitWidth + 24
-        visible: ctrl.visible || root.inEditMode
+        Layout.preferredWidth: (ctrl.visible || root.inEditMode) ? Math.min(Plasmoid.configuration.panelMaxWidth, panelLabel.implicitWidth + 26) : 0
+        Layout.fillHeight: true
 
         RowLayout {
             anchors.fill: parent
             anchors.margins: 4
             spacing: 6
+            visible: ctrl.visible || root.inEditMode
             Rectangle {
                 width: 6; height: 6; radius: 3
                 color: ctrl.accentColor
@@ -82,7 +89,7 @@ PlasmoidItem {
                 text: {
                     if (ctrl.activeLineIndex >= 0 && ctrl.activeLineIndex < ctrl.lines.length)
                         return ctrl.lines[ctrl.activeLineIndex].text;
-                    return ctrl.visible ? ctrl.trackTitle : "";
+                    return ctrl.visible ? ctrl.trackTitle : (root.inEditMode ? i18n("LyricGlass") : "");
                 }
             }
         }
@@ -102,6 +109,8 @@ PlasmoidItem {
         readonly property int layoutMode: Plasmoid.configuration.layoutMode // 0=Floating, 1=LiquidGlass, 2=Compact, 3=Expanded
         readonly property bool useGlass: layoutMode === 1 || layoutMode === 3
         readonly property bool activeVisible: ctrl.visible || root.inEditMode
+
+        onActiveVisibleChanged: if (activeVisible) ctrl.refreshWallpaper()
 
         opacity: !activeVisible ? 0.0 : (ctrl.dimmed ? 0.56 : 1.0)
         scale: activeVisible ? 1.0 : 0.96
@@ -123,7 +132,10 @@ PlasmoidItem {
             anchors.fill: parent
             visible: fullRoot.useGlass && fullRoot.activeVisible
             wallpaperPath: ctrl.wallpaperPath
-            accentColor: ctrl.accentColor
+            accentColor: Plasmoid.configuration.colorSchemeMode === 1 ? Kirigami.Theme.highlightColor
+                       : Plasmoid.configuration.colorSchemeMode === 2 ? "#ffffff"
+                       : Plasmoid.configuration.colorSchemeMode === 3 ? "#cbd5e1"
+                       : ctrl.accentColor
             cornerRadius: Plasmoid.configuration.cornerRadius
             bevelWidth: Plasmoid.configuration.bevelWidth
             refractionStrength: Plasmoid.configuration.refractionStrength
@@ -131,6 +143,7 @@ PlasmoidItem {
             blurStrength: Plasmoid.configuration.blurStrength
             tintOpacity: Plasmoid.configuration.glassTintOpacity
             reducedEffects: Plasmoid.configuration.reducedEffects
+            trackDragPosition: root.inEditMode
             lightNorm: Qt.point(
                 ptrTracker.containsMouse ? ptrTracker.mouseX / Math.max(1, width) : 0.35,
                 ptrTracker.containsMouse ? ptrTracker.mouseY / Math.max(1, height) : 0.25

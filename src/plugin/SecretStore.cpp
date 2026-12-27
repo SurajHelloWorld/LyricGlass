@@ -4,8 +4,10 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <memory>
 
 #ifdef HAVE_KF6_WALLET
 #include <KWallet>

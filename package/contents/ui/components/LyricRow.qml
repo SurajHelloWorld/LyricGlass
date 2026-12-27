@@ -22,6 +22,49 @@ Item {
 
     readonly property bool isRtl: Boolean(lineData.isRtl)
     readonly property bool hasWords: Array.isArray(lineData.words) && lineData.words.length > 0
+    readonly property bool isWrapped: baseText.lineCount > 1
+
+    function escapeHtml(s) {
+        return String(s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function hexWithAlpha(c, alpha) {
+        var r = Math.round(c.r * 255).toString(16).padStart(2, "0");
+        var g = Math.round(c.g * 255).toString(16).padStart(2, "0");
+        var b = Math.round(c.b * 255).toString(16).padStart(2, "0");
+        var a = Math.round(Math.max(0, Math.min(1, alpha)) * 255).toString(16).padStart(2, "0");
+        return "#" + a + r + g + b;
+    }
+
+    // Build safe HTML-escaped word-level StyledText ONLY for wrapped multi-line lyrics.
+    // Single-line lyrics use the silky clipped dual-layer sweep below.
+    readonly property string wrappedMarkup: {
+        if (!isActive || !hasWords || !wordHighlightEnabled || !isWrapped) return "";
+        var txt = String(lineData.text || "");
+        var words = lineData.words;
+        var out = "";
+        var cursor = 0;
+        for (var i = 0; i < words.length; ++i) {
+            var w = words[i];
+            if (w.startChar > cursor) {
+                out += escapeHtml(txt.substring(cursor, w.startChar));
+            }
+            var frac = 0.0;
+            if (positionMs >= w.endMs) frac = 1.0;
+            else if (positionMs > w.beginMs) frac = (positionMs - w.beginMs) / Math.max(1, w.endMs - w.beginMs);
+            var alpha = 0.34 + 0.66 * frac;
+            var seg = txt.substring(w.startChar, w.endChar);
+            out += '<font color="' + hexWithAlpha(root.textColor, alpha) + '">' + escapeHtml(seg) + '</font>';
+            cursor = w.endChar;
+        }
+        if (cursor < txt.length) out += escapeHtml(txt.substring(cursor));
+        return out;
+    }
 
     implicitWidth: parent ? parent.width : 400
     implicitHeight: Math.max(baseText.implicitHeight + 12, fontSize + 16)
@@ -34,12 +77,16 @@ Item {
     Behavior on opacity { enabled: !root.reducedMotion; NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
     Behavior on scale { enabled: !root.reducedMotion; NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
 
-    // Base text (rendered un-split to preserve HarfBuzz shaping, ligatures, Devanagari, and Nastaliq Urdu!)
+    // Base text (PlainText by default — preserves HarfBuzz shaping, ligatures, Devanagari & Urdu).
     Text {
         id: baseText
         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 8; rightMargin: 8 }
-        text: lineData.text || ""
-        textFormat: Text.PlainText // Never interpret untrusted lyrics as markup
+        text: (root.isActive && root.hasWords && root.wordHighlightEnabled && root.isWrapped)
+              ? root.wrappedMarkup
+              : (lineData.text || "")
+        textFormat: (root.isActive && root.hasWords && root.wordHighlightEnabled && root.isWrapped)
+                    ? Text.StyledText
+                    : Text.PlainText
         wrapMode: Text.Wrap
         horizontalAlignment: root.textAlign
         color: (root.isActive && (!root.hasWords || !root.wordHighlightEnabled)) ? root.textColor : root.dimColor
@@ -50,10 +97,10 @@ Item {
         styleColor: Qt.rgba(0, 0, 0, 0.38)
     }
 
-    // Progressive dual-layer clipped sweep for word-synced lines (preserves full shaping & RTL!).
+    // Progressive dual-layer clipped sweep for single-line word-synced lyrics (LTR & RTL).
     Item {
         id: sweepClip
-        visible: root.isActive && root.hasWords && root.wordHighlightEnabled
+        visible: root.isActive && root.hasWords && root.wordHighlightEnabled && !root.isWrapped
         clip: true
         anchors { top: baseText.top; bottom: baseText.bottom }
         x: root.isRtl ? (baseText.x + baseText.width * (1.0 - root.lineProgress)) : baseText.x
@@ -63,7 +110,7 @@ Item {
             x: root.isRtl ? -(baseText.width * (1.0 - root.lineProgress)) : 0
             width: baseText.width
             height: baseText.height
-            text: baseText.text
+            text: lineData.text || ""
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             horizontalAlignment: root.textAlign
@@ -74,7 +121,6 @@ Item {
         }
     }
 
-    // Compute real word-timestamp-anchored sweep fraction (never fabricated when line-only!).
     readonly property real lineProgress: {
         if (!hasWords || !isActive) return 0.0;
         var words = lineData.words;

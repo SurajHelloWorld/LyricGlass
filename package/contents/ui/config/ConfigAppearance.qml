@@ -12,6 +12,7 @@ KCM.SimpleKCM {
     property alias cfg_showTextShadow: shadowCheck.checked
     property alias cfg_showArtwork: artCheck.checked
     property alias cfg_showControlsOnHover: ctrlCheck.checked
+    property alias cfg_colorSchemeMode: colorCombo.currentIndex
     property alias cfg_refractionStrength: refractSpin.value
     property alias cfg_dispersionStrength: dispSpin.value
     property alias cfg_bevelWidth: bevelSpin.value
@@ -25,6 +26,11 @@ KCM.SimpleKCM {
             id: layoutCombo
             Kirigami.FormData.label: i18n("Layout:")
             model: [i18n("Floating Lyrics (default)"), i18n("Liquid Glass"), i18n("Compact"), i18n("Expanded")]
+        }
+        QQC2.ComboBox {
+            id: colorCombo
+            Kirigami.FormData.label: i18n("Color palette:")
+            model: [i18n("Adaptive artwork colors"), i18n("KDE accent color"), i18n("Pure white"), i18n("Monochrome")]
         }
         QQC2.TextField { id: fontField; Kirigami.FormData.label: i18n("Font family:"); placeholderText: i18n("System default (e.g. Inter)") }
         QQC2.SpinBox { id: sizeSpin; Kirigami.FormData.label: i18n("Font size (px):"); from: 12; to: 64 }

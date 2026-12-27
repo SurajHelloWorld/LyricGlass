@@ -195,6 +195,9 @@ private:
     QTimer m_pauseHideTimer;
     QTimer m_loaderDelayTimer;
     QTimer m_hysteresisTimer;
+    QTimer m_metadataWaitTimer;
+    QElapsedTimer m_tickWatch;
+    qint64 m_lastTickMonoMs = 0;
 
     QString m_activeBus;
     QString m_activeIdentity;

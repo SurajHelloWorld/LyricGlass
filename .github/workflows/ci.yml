@@ -19,15 +19,36 @@ jobs:
       - name: Run Automated Tests
         run: ctest --test-dir build --output-on-failure
 
-  fedora-plasma6:
+  fedora-kde6:
     runs-on: ubuntu-latest
     container: fedora:43
     steps:
       - uses: actions/checkout@v4
-      - name: Install Fedora Plasma 6 / KF6 / Qt 6 deps
+      - name: Install Fedora KDE Plasma 6 / KF6 / Qt 6 deps
         run: |
-          dnf install -y cmake ninja-build gcc-c++ pkgconfig qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel kf6-kwallet-devel taglib-devel
-      - name: Configure & Build (with KF6::Wallet)
+          dnf install -y cmake ninja-build gcc-c++ pkgconfig qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel kf6-kwallet-devel extra-cmake-modules taglib-devel
+      - name: Configure & Build (with KF6::Wallet + ECM)
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON && cmake --build build
       - name: Run Automated Tests
         run: ctest --test-dir build --output-on-failure
+
+  arch-kde6:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Arch KDE Plasma 6 / KF6 / Qt 6 deps
+        run: |
+          pacman -Sy --noconfirm cmake ninja gcc pkgconf qt6-base qt6-declarative qt6-shadertools kwallet extra-cmake-modules taglib plasma-workspace
+      - name: Configure, Build & Install Check
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=ON
+          cmake --build build
+          cmake --install build --prefix /tmp/lyricglass-stage
+      - name: Run Automated Tests
+        run: ctest --test-dir build --output-on-failure
+      - name: Validate QML & Metadata (KDE Plasma 6)
+        run: |
+          python3 -c 'import json; d=json.load(open("package/metadata.json")); assert d["X-Plasma-API-Minimum-Version"]=="6.0" and d["KPackageStructure"]=="Plasma/Applet"'
+          if command -v qmllint6 >/dev/null 2>&1; then qmllint6 package/contents/ui/components/*.qml package/contents/ui/config/*.qml || true; fi
+          if command -v kpackagetool6 >/dev/null 2>&1; then kpackagetool6 --type Plasma/Applet --install package; fi

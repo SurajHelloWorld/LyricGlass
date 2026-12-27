@@ -37,6 +37,16 @@ LyricGlassController::LyricGlassController(QObject *parent)
     m_hysteresisTimer.setInterval(1550);
     connect(&m_hysteresisTimer, &QTimer::timeout, this, &LyricGlassController::onSessionsChanged);
 
+    m_metadataWaitTimer.setSingleShot(true);
+    m_metadataWaitTimer.setInterval(1200);
+    connect(&m_metadataWaitTimer, &QTimer::timeout, this, [this]() {
+        if (!m_activeBus.isEmpty() && !m_doc.isValid() && !m_lookupInFlight) {
+            triggerLyricsLookup(false);
+        }
+    });
+    m_tickWatch.start();
+    m_lastTickMonoMs = m_tickWatch.elapsed();
+
     connect(&m_mpris, &MprisWatcher::sessionsChanged, this, &LyricGlassController::onSessionsChanged);
     connect(&m_mpris, &MprisWatcher::seeked, this, &LyricGlassController::onSeeked);
     connect(&m_helper, &HelperClient::partialResult, this, &LyricGlassController::onPartialResult);
@@ -179,7 +189,13 @@ void LyricGlassController::applySelectedSession(const MprisSession &s, const Cla
         emit trackChanged();
         emit lyricsChanged();
         m_mpris.refreshPosition(m_activeBus);
-        triggerLyricsLookup(false);
+        m_metadataWaitTimer.stop();
+        if (m_currentTrack.durationSec <= 0 && !m_currentTrack.artist.trimmed().isEmpty()) {
+            // Give browsers/players a short window to supply late mpris:length metadata.
+            m_metadataWaitTimer.start();
+        } else {
+            triggerLyricsLookup(false);
+        }
     } else {
         m_currentTrack.artUrl = s.metadata.artUrl;
         m_clock.setPlaying(isPlaying);
@@ -216,6 +232,7 @@ void LyricGlassController::clearPlaybackState() {
     m_lookupInFlight = false;
     setLoadingActive(false);
     m_pauseHideTimer.stop();
+    m_metadataWaitTimer.stop();
     m_activeBus.clear();
     m_activeIdentity.clear();
     m_currentKey.clear();
@@ -348,6 +365,12 @@ void LyricGlassController::updateFrameTimer() {
 }
 
 void LyricGlassController::onFrameTick() {
+    const qint64 now = m_tickWatch.elapsed();
+    if (m_lastTickMonoMs > 0 && (now - m_lastTickMonoMs) > 2000 && !m_activeBus.isEmpty()) {
+        // Likely resumed from system sleep or event-loop stall — re-anchor immediately.
+        m_mpris.refreshPosition(m_activeBus);
+    }
+    m_lastTickMonoMs = now;
     updateHighlight();
     emit positionChanged();
 }

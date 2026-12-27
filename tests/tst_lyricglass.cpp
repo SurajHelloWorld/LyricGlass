@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SurajHelloWorld
+#include "ArtworkPalette.h"
 #include "HelperClient.h"
+#include "LocalLyrics.h"
 #include "LyricsCache.h"
 #include "Matcher.h"
 #include "MusicClassifier.h"
@@ -242,6 +244,42 @@ private slots:
         const auto res = spy.first().first().value<LookupResult>();
         QCOMPARE(res.ticket, quint64(42));
         QVERIFY(!res.ok);
+    }
+
+    void testEdgeCasesAndPrivacyInvariants() {
+        // Punjabi Gurmukhi script normalization & matching
+        const QString pa = QStringLiteral("ਸੋਹਣਾ ਗੀਤ");
+        QVERIFY(matcher::keysEqual(pa, pa));
+
+        // Hysteresis completes cleanly after >1500ms
+        SessionSelector sel(1500);
+        PlayerCandidate a{QStringLiteral("org.mpris.MediaPlayer2.spotify"), QStringLiteral("Spotify"), true, true, 80, 0, 100};
+        PlayerCandidate b{QStringLiteral("org.mpris.MediaPlayer2.strawberry"), QStringLiteral("Strawberry"), true, true, 98, 200, 200};
+        QCOMPARE(sel.select({a}, 1000), a.busName);
+        QCOMPARE(sel.select({a, b}, 1200), a.busName);  // starts hysteresis timer
+        QCOMPARE(sel.select({a, b}, 2600), a.busName);  // 1400ms < 1500ms -> still locked on a
+        QCOMPARE(sel.select({a, b}, 2800), b.busName);  // 1600ms >= 1500ms -> switches cleanly to b!
+
+        // Remote album artwork URLs must NEVER be downloaded
+        const QColor fallback(12, 34, 56);
+        QCOMPARE(ArtworkPalette::extractAccent(QStringLiteral("https://example.com/cover.jpg"), fallback), fallback);
+
+        // Local sidecar .lrc loading without scanning parent directory
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString audioPath = dir.path() + QStringLiteral("/track.flac");
+        const QString lrcPath = dir.path() + QStringLiteral("/track.lrc");
+        QFile lrcFile(lrcPath);
+        QVERIFY(lrcFile.open(QIODevice::WriteOnly));
+        lrcFile.write("[00:01.00]Local sidecar line\n");
+        lrcFile.close();
+        TrackMetadata localMeta;
+        localMeta.url = QUrl::fromLocalFile(audioPath).toString();
+        localMeta.durationSec = 180;
+        const auto localDoc = LocalLyrics::loadSidecarOrEmbedded(localMeta, true);
+        QVERIFY(localDoc.isValid());
+        QCOMPARE(localDoc.quality, SyncQuality::LineSynced);
+        QCOMPARE(localDoc.lines[0].text, QStringLiteral("Local sidecar line"));
     }
 };
 

@@ -4,8 +4,15 @@ project(LyricGlass VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 include(GNUInstallDirs)
 include(CTest)
+
+find_package(ECM QUIET NO_MODULE)
+if(ECM_FOUND)
+    set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
+    include(KDEInstallDirs6 OPTIONAL)
+endif()
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network DBus Qml Quick)
 find_package(Qt6 6.4 QUIET COMPONENTS Test ShaderTools)
@@ -76,7 +83,11 @@ target_link_libraries(lyricglass_plugin PRIVATE
     Qt6::Qml
     Qt6::Quick
 )
-set(QML_PLUGIN_DEST "${CMAKE_INSTALL_LIBDIR}/qt6/qml/io/github/SurajHelloWorld/LyricGlass")
+if(DEFINED KDE_INSTALL_QMLDIR)
+    set(QML_PLUGIN_DEST "${KDE_INSTALL_QMLDIR}/io/github/SurajHelloWorld/LyricGlass")
+else()
+    set(QML_PLUGIN_DEST "${CMAKE_INSTALL_LIBDIR}/qt6/qml/io/github/SurajHelloWorld/LyricGlass")
+endif()
 install(TARGETS lyricglass_plugin DESTINATION ${QML_PLUGIN_DEST})
 
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/qmldir"
@@ -86,7 +97,11 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qmldir" DESTINATION ${QML_PLUGIN_DEST
 
 # ── Bake Qt 6 RHI Liquid Glass shaders via qsb ──
 find_program(QSB_EXECUTABLE NAMES qsb qsb-qt6 HINTS /usr/lib/qt6/bin /usr/lib64/qt6/bin)
-set(PLASMOID_DEST "${CMAKE_INSTALL_DATADIR}/plasma/plasmoids/io.github.SurajHelloWorld.LyricGlass")
+if(DEFINED KDE_INSTALL_DATADIR)
+    set(PLASMOID_DEST "${KDE_INSTALL_DATADIR}/plasma/plasmoids/io.github.SurajHelloWorld.LyricGlass")
+else()
+    set(PLASMOID_DEST "${CMAKE_INSTALL_DATADIR}/plasma/plasmoids/io.github.SurajHelloWorld.LyricGlass")
+endif()
 if(QSB_EXECUTABLE)
     message(STATUS "LyricGlass: baking Liquid Glass shaders with ${QSB_EXECUTABLE}")
     foreach(SHADER liquidglass.vert liquidglass.frag)
@@ -109,7 +124,7 @@ endif()
 # ── Install Plasma 6 widget package ──
 install(DIRECTORY package/ DESTINATION "${PLASMOID_DEST}")
 
-# ── Automated Tests ──
+# ── Automated Tests (headless-safe across all distro build farms) ──
 if(BUILD_TESTING AND Qt6Test_FOUND)
     add_executable(tst_lyricglass
         tests/tst_lyricglass.cpp
@@ -119,4 +134,5 @@ if(BUILD_TESTING AND Qt6Test_FOUND)
     target_link_libraries(tst_lyricglass PRIVATE lyricglass_core Qt6::Network Qt6::Test)
     add_dependencies(tst_lyricglass lyricglass-helper)
     add_test(NAME tst_lyricglass COMMAND tst_lyricglass)
+    set_tests_properties(tst_lyricglass PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

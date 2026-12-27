@@ -32,7 +32,13 @@ LyricGlass is completely independent of [Gapless-Enhanced](https://github.com/Su
 - **Ubuntu / Debian:** `cmake ninja-build g++ pkg-config qt6-base-dev qt6-declarative-dev qt6-shadertools-dev libtag1-dev` (plus `libkf6wallet-dev` on KDE Plasma 6 releases)
 - **Arch Linux:** `cmake ninja gcc pkgconf qt6-base qt6-declarative qt6-shadertools kwallet taglib`
 
-### Compile, Test & Install
+### Quick Install (Any Linux Distro with KDE Plasma 6)
+
+```bash
+./scripts/install.sh
+```
+
+Or manually:
 
 ```bash
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
@@ -41,7 +47,15 @@ ctest --test-dir build --output-on-failure
 sudo cmake --install build
 ```
 
+To uninstall cleanly:
+
+```bash
+./scripts/uninstall.sh
+```
+
 After installing, right-click your KDE Plasma 6 desktop → **Add Widgets…** → search **LyricGlass**.
+
+> **Minimum requirement:** **KDE Plasma 6.0+** on any modern Linux distribution (Fedora, Arch, Kubuntu, Debian, openSUSE, EndeavourOS, NixOS, etc.). No specific distro or bleeding-edge kernel is required.
 
 ## Privacy & Security
 
