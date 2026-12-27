@@ -66,10 +66,14 @@ After installing, right-click your KDE Plasma 6 desktop → **Add Widgets…** �
 
 ## Verification Status
 
-Verified locally on Ubuntu 24.04 (`Qt 6.4.2`, `GCC 13.3`, `TagLib 1.13`, `qsb`):
-- `lyricglass-helper`, `liblyricglass_plugin.so`, `liquidglass.vert.qsb`, `liquidglass.frag.qsb`, and `tst_lyricglass` compile cleanly.
-- Automated `ctest` (`tst_lyricglass`): **10/10 tests passed** (synthetic/deterministic fixtures).
-- *Not yet verified in this environment:* live KDE Plasma 6.x Wayland `plasmashell` session, `KF6::Wallet` runtime integration, and live third-party provider responses (covered by Fedora CI matrix + Phase 4 real-hardware testing).
+Verified across **three Linux distribution families** via GitHub Actions CI ([run `52132077300`](https://github.com/SurajHelloWorld/LyricGlass/actions/runs/52132077300)) and local build:
+
+- **Ubuntu 24.04 (`Qt 6.4.2`, GCC 13, TagLib, `qsb`):** Build + `ctest` (headless, `QT_QPA_PLATFORM=offscreen`) **PASSED**
+- **Fedora (`Qt 6.10.3`, `KF6::Wallet 6.30`, ECM, TagLib, `qsb`):** Build + `ctest` **PASSED**
+- **Arch Linux (full KDE Plasma 6 `plasma-workspace`, `kwallet`, ECM, TagLib, `qsb`):** Build + `cmake --install` + `ctest` + `kpackagetool6 --type Plasma/Applet --install package` + `metadata.json` validation **PASSED**
+- **QML lint (`qmllint --bare`):** **0 syntax errors** across all QML files
+
+*Still requires your real desktop for final Phase 4/5 sign-off:* live `plasmashell` Wayland visual rendering, multi-monitor fractional scaling check, live third-party lyrics providers, and real `KWallet` unlock prompt.
 
 ## Roadmap
 
