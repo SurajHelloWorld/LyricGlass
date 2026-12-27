@@ -1,0 +1,19 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "SurajHelloWorld"
+            }
+        ],
+        "Category": "Multimedia",
+        "Description": "Real-time synchronized song lyrics with Liquid Glass optics and intelligent MPRIS2 music detection.",
+        "Icon": "view-media-lyrics",
+        "Id": "io.github.SurajHelloWorld.LyricGlass",
+        "License": "GPL-3.0-or-later",
+        "Name": "LyricGlass",
+        "Version": "0.1.0",
+        "Website": "https://github.com/SurajHelloWorld/LyricGlass"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

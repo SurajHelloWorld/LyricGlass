@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
+      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="enabled" type="Bool"><default>true</default></entry>
+    <entry name="detectionMode" type="Int"><default>1</default></entry>
+    <entry name="pauseHideSeconds" type="Int"><default>10</default></entry>
+    <entry name="hideBehaviorNoLyrics" type="Int"><default>0</default></entry>
+    <entry name="allowlist" type="String"><default></default></entry>
+    <entry name="blocklist" type="String"><default></default></entry>
+  </group>
+  <group name="Appearance">
+    <entry name="layoutMode" type="Int"><default>0</default></entry>
+    <entry name="fontFamily" type="String"><default></default></entry>
+    <entry name="fontSize" type="Int"><default>26</default></entry>
+    <entry name="fontWeight" type="Int"><default>700</default></entry>
+    <entry name="textAlignment" type="Int"><default>1</default></entry>
+    <entry name="visibleLines" type="Int"><default>3</default></entry>
+    <entry name="showTextShadow" type="Bool"><default>true</default></entry>
+    <entry name="showArtwork" type="Bool"><default>true</default></entry>
+    <entry name="showControlsOnHover" type="Bool"><default>true</default></entry>
+    <entry name="colorSchemeMode" type="Int"><default>0</default></entry>
+    <entry name="glassIntensity" type="Double"><default>0.70</default></entry>
+    <entry name="refractionStrength" type="Double"><default>28.0</default></entry>
+    <entry name="dispersionStrength" type="Double"><default>3.2</default></entry>
+    <entry name="bevelWidth" type="Double"><default>44.0</default></entry>
+    <entry name="blurStrength" type="Double"><default>8.0</default></entry>
+    <entry name="glassTintOpacity" type="Double"><default>0.14</default></entry>
+    <entry name="cornerRadius" type="Double"><default>28.0</default></entry>
+    <entry name="reducedEffects" type="Bool"><default>false</default></entry>
+    <entry name="panelMaxWidth" type="Int"><default>360</default></entry>
+  </group>
+  <group name="Animation">
+    <entry name="wordHighlightEnabled" type="Bool"><default>true</default></entry>
+    <entry name="reducedMotion" type="Bool"><default>false</default></entry>
+    <entry name="showLoadingAnimation" type="Bool"><default>true</default></entry>
+    <entry name="scrollDurationMs" type="Int"><default>420</default></entry>
+  </group>
+  <group name="Lyrics">
+    <entry name="preferWordSync" type="Bool"><default>true</default></entry>
+    <entry name="allowLocalLyrics" type="Bool"><default>true</default></entry>
+    <entry name="globalOffsetMs" type="Int"><default>0</default></entry>
+    <entry name="enabledProviders" type="String"><default>lrcred,betterlyrics,qq,netease,kugou,lrclib,lyricsovh</default></entry>
+  </group>
+  <group name="Privacy">
+    <entry name="offlineOnly" type="Bool"><default>false</default></entry>
+    <entry name="cacheMaxMB" type="Int"><default>64</default></entry>
+    <entry name="cacheExpireDays" type="Int"><default>30</default></entry>
+  </group>
+</kcfg>
