@@ -183,7 +183,7 @@ KCM.SimpleKCM {
         QQC2.SpinBox { id: specSpin; Kirigami.FormData.label: i18n("Specular highlight (%):"); from: 0; to: 100; stepSize: 5 }
         QQC2.SpinBox { id: radiusSpin; Kirigami.FormData.label: i18n("Corner radius (px):"); from: 4; to: 100 }
         QQC2.SpinBox { id: roundnessSpin; Kirigami.FormData.label: i18n("Squircle roundness (×10):"); from: 20; to: 100; stepSize: 5 }
-        QQC2.CheckBox { id: realtimeCheck; text: i18n("Realtime refraction (for video/animated wallpapers)") }
+        QQC2.CheckBox { id: realtimeCheck; text: i18n("Always force realtime refraction (video/animated wallpapers auto-enable)") }
         RowLayout {
             Kirigami.FormData.label: i18n("Wallpaper override:")
             QQC2.TextField {

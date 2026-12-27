@@ -111,7 +111,7 @@ Item {
         var moved = false;
         if (Math.abs(p.x - _offX) > 0.25) { _offX = p.x; moved = true; }
         if (Math.abs(p.y - _offY) > 0.25) { _offY = p.y; moved = true; }
-        if (moved && !glass.realtimeRefraction) wallpaperTex.scheduleUpdate();
+        if (moved && !glass._effectiveRealtime) wallpaperTex.scheduleUpdate();
         if (moved) markDirty();
     }
 
@@ -147,7 +147,7 @@ Item {
     }
 
     function refreshWallpaperCapture() {
-        if (!glass.reducedEffects && !glass.realtimeRefraction && glass.active) {
+        if (!glass.reducedEffects && !glass._effectiveRealtime && glass.active) {
             wallpaperTex.scheduleUpdate();
             markDirty();
         }
@@ -157,7 +157,7 @@ Item {
         target: glass._wallpaperStackView
         function onCurrentItemChanged() {
             glass._wallpaperCurrentItem = glass._wallpaperStackView.currentItem;
-            if (glass.reducedEffects || glass.realtimeRefraction || !glass.active) return;
+            if (glass.reducedEffects || glass._effectiveRealtime || !glass.active) return;
             glass._wallpaperTransition = true;
             wallpaperTex.scheduleUpdate();
             glass.markDirty();
@@ -198,7 +198,7 @@ Item {
     Connections {
         target: resumeWatcher.item
         function onResumed() {
-            if (!glass.reducedEffects && !glass.realtimeRefraction) glass._resumePending = true;
+            if (!glass.reducedEffects && !glass._effectiveRealtime) glass._resumePending = true;
         }
     }
     Connections {
@@ -219,8 +219,36 @@ Item {
         function onColorsChanged() { glass.refreshWallpaperCapture(); }
     }
 
+    readonly property string _wallpaperPluginId: {
+        var c = glass.containmentRef || Plasmoid.containment;
+        try {
+            return c && c.wallpaperPlugin ? String(c.wallpaperPlugin).toLowerCase() : "";
+        } catch (e) {
+            return "";
+        }
+    }
+
+    // Standard KDE static wallpaper plugins use zero-GPU burst gating;
+    // video, shader, and animated wallpaper plugins automatically refract live while visible.
+    readonly property bool _isAnimatedWallpaperPlugin: {
+        if (!glass.useLiveWallpaper) return false;
+        var id = glass._wallpaperPluginId;
+        if (!id) return true; // unknown plugin -> stay safe & live
+        var staticPlugins = {
+            "org.kde.image": true,
+            "org.kde.slideshow": true,
+            "org.kde.color": true,
+            "org.kde.potd": true,
+            "org.kde.haenau": true,
+            "org.kde.hunyango": true
+        };
+        return !Boolean(staticPlugins[id]);
+    }
+
+    readonly property bool _effectiveRealtime: glass.realtimeRefraction || glass._isAnimatedWallpaperPlugin
+
     readonly property bool _blurActive: !glass.reducedEffects && glass.blurRadius > 0 && glass.active
-    readonly property bool _chainLive: glass._blurActive && (glass.realtimeRefraction || glass._dirtyBurst)
+    readonly property bool _chainLive: glass.visible && glass._blurActive && (glass._effectiveRealtime || glass._dirtyBurst)
 
     onWidthChanged: { updateGeometry(); markDirty(); }
     onHeightChanged: { updateGeometry(); markDirty(); }
@@ -228,7 +256,7 @@ Item {
     onBlurAlgorithmChanged: markDirty()
     onReducedEffectsChanged: markDirty()
     onWallpaperItemChanged: { updateGeometry(); updateWallpaperStackView(); markDirty(); }
-    onRealtimeRefractionChanged: { markDirty(); if (!realtimeRefraction) refreshWallpaperCapture(); }
+    onRealtimeRefractionChanged: { markDirty(); if (!glass._effectiveRealtime) refreshWallpaperCapture(); }
     onActiveChanged: markDirty()
     onVisibleChanged: if (visible) refreshWallpaperCapture()
 
@@ -293,7 +321,7 @@ Item {
         anchors.fill: parent
         opacity: 0
         sourceItem: glass.reducedEffects || glass._detachSource ? null : glass.wallpaperItem
-        live: !glass.reducedEffects && (glass.realtimeRefraction || glass._wallpaperTransition)
+        live: glass.visible && !glass.reducedEffects && (glass._effectiveRealtime || glass._wallpaperTransition)
         hideSource: false
         recursive: false
         smooth: true
@@ -303,12 +331,12 @@ Item {
         onSourceItemChanged: scheduleUpdate()
         Connections {
             target: glass
-            function onWidthChanged() { if (!glass.reducedEffects && !glass.realtimeRefraction) wallpaperTex.scheduleUpdate(); }
-            function onHeightChanged() { if (!glass.reducedEffects && !glass.realtimeRefraction) wallpaperTex.scheduleUpdate(); }
+            function onWidthChanged() { if (!glass.reducedEffects && !glass._effectiveRealtime) wallpaperTex.scheduleUpdate(); }
+            function onHeightChanged() { if (!glass.reducedEffects && !glass._effectiveRealtime) wallpaperTex.scheduleUpdate(); }
         }
     }
 
-    readonly property int _maxBlurIters: glass.realtimeRefraction ? 4 : 6
+    readonly property int _maxBlurIters: glass._effectiveRealtime ? 4 : 6
     readonly property int _blurIters: {
         if (!_blurActive) return 0;
         var r = glass.blurRadius;
