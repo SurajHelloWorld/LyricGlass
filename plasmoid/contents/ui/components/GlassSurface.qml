@@ -39,8 +39,11 @@ Item {
     property real refractScale: 65            // Snell displacement multiplier
     property real chromaStrength: 0.30        // 0..1 chromatic aberration
     property real blurRadius: 8               // blur spread in px (0 = clear glass)
-    property int blurAlgorithm: 0             // 0 = Dual Kawase (fast), 1 = Gaussian (quality)
+    property int blurAlgorithm: 0             // 0 = Dual Kawase (fast), 1 = Gaussian half-res, 2 = Gaussian full-res
     property real tintOpacity: 0.10
+    property real brightness: 1.00            // 0.40..1.60
+    property real saturation: 1.18            // 0.00..2.00 (Apple Music vibrancy lift)
+    property real contrast: 1.02              // 0.50..1.60
     property bool specEnabled: true
     property real specStrength: 0.72
     property bool realtimeRefraction: false
