@@ -1,0 +1,200 @@
+.pragma library
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 SurajHelloWorld
+// Pure-QML async multi-provider client (HTTPS allowlist, ticket cancellation,
+// no custom restricted headers, works on every KDE Plasma 6 distro via KDE Store!).
+
+.import "Matcher.js" as Matcher
+.import "Parsers.js" as Parsers
+
+var ALLOWED_HOSTS = {
+    "api.betterlyrics.org": true,
+    "lyrics.kugou.com": true,
+    "lrclib.net": true,
+    "api.lyrics.ovh": true
+};
+
+var _activeXhrs = {};
+
+function isAllowedHttps(url) {
+    var m = String(url || "").match(/^https:\/\/([^\/:?#]+)(?:[\/:?#]|$)/i);
+    return m !== null && Boolean(ALLOWED_HOSTS[m[1].toLowerCase()]);
+}
+
+function cancelTicket(ticket) {
+    var list = _activeXhrs[ticket];
+    if (!list) return;
+    for (var i = 0; i < list.length; ++i) {
+        try { list[i].abort(); } catch (e) {}
+    }
+    delete _activeXhrs[ticket];
+}
+
+function _get(ticket, url, timeoutMs, cb) {
+    if (!isAllowedHttps(url)) { cb(false, 0, ""); return; }
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.timeout = timeoutMs || 6500;
+    if (!_activeXhrs[ticket]) _activeXhrs[ticket] = [];
+    _activeXhrs[ticket].push(xhr);
+    var done = false;
+    function finish(ok, status, body) {
+        if (done) return;
+        done = true;
+        cb(ok, status, body);
+    }
+    xhr.onreadystatechange = function() {
+        if (xhr.readyState === XMLHttpRequest.DONE) {
+            var body = xhr.responseText || "";
+            if (body.length > 512 * 1024) finish(false, xhr.status, "");
+            else finish(xhr.status === 200, xhr.status, body);
+        }
+    };
+    xhr.ontimeout = function() { finish(false, 0, ""); };
+    xhr.onerror = function() { finish(false, 0, ""); };
+    try { xhr.send(); } catch (e) { finish(false, 0, ""); }
+}
+
+function _b64DecodeUtf8(str) {
+    var b64 = String(str || "").replace(/\s+/g, "");
+    var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
+    var out = [], i = 0;
+    while (i < b64.length) {
+        var e1 = chars.indexOf(b64[i++]), e2 = chars.indexOf(b64[i++]);
+        var e3 = chars.indexOf(b64[i++]), e4 = chars.indexOf(b64[i++]);
+        var n = (e1 << 18) | (e2 << 12) | ((e3 & 63) << 6) | (e4 & 63);
+        out.push((n >> 16) & 255);
+        if (e3 !== 64 && e3 >= 0) out.push((n >> 8) & 255);
+        if (e4 !== 64 && e4 >= 0) out.push(n & 255);
+    }
+    var bytes = "";
+    for (var j = 0; j < out.length; ++j) bytes += "%" + ("0" + out[j].toString(16)).slice(-2);
+    try { return decodeURIComponent(bytes); } catch (e) { return ""; }
+}
+
+function lookup(ticket, meta, enabledCsv, onPartial, onFinished) {
+    cancelTicket(ticket);
+    var title = String(meta.title || "").trim();
+    var artist = String(meta.artist || "").trim();
+    var album = String(meta.album || "").trim();
+    var dur = Math.max(0, Math.round(Number(meta.durationSec || 0)));
+    if (!title || !artist) { onFinished(ticket, null, false); return; }
+
+    var enabled = {};
+    var parts = String(enabledCsv || "betterlyrics,qq,kugou,lrclib,lyricsovh").split(",");
+    for (var i = 0; i < parts.length; ++i) enabled[parts[i].trim().toLowerCase()] = true;
+
+    var best = null;
+    var outstanding = 0;
+    var phase2Started = false;
+    var finished = false;
+    var hadTransient = false;
+
+    function consider(doc) {
+        if (finished || !doc || !doc.lines || doc.lines.length === 0) return;
+        if (!best || doc.quality > best.quality) {
+            best = doc;
+            if (best.quality >= 3) {
+                finished = true;
+                cancelTicket(ticket);
+                onFinished(ticket, best, false);
+            } else if (onPartial) {
+                onPartial(ticket, best);
+            }
+        }
+    }
+
+    function doneOne(ok, status) {
+        if (finished) return;
+        if (!ok && status !== 404) hadTransient = true;
+        outstanding = Math.max(0, outstanding - 1);
+        if (outstanding === 0) {
+            if (!phase2Started) { startPhase2(); return; }
+            finished = true;
+            delete _activeXhrs[ticket];
+            onFinished(ticket, best, !best && hadTransient);
+        }
+    }
+
+    var et = encodeURIComponent(title), ea = encodeURIComponent(artist), eb = encodeURIComponent(album);
+    var ct = Matcher.cleanTitle(title), pa = Matcher.primaryArtist(artist);
+    var rt = encodeURIComponent(ct), ra = encodeURIComponent(pa);
+
+    function startPhase1() {
+        var jobs = [];
+        if (enabled.betterlyrics) {
+            jobs.push({ url: "https://api.betterlyrics.org/getLyrics?s=" + et + "&a=" + ea + "&al=" + eb + "&d=" + dur,
+                        parse: function(b) { var j = JSON.parse(b); return (!j.score || j.score >= 0.80) ? Parsers.parseTtml(j.ttml, dur, true, "Better Lyrics") : null; }});
+        }
+        if (enabled.qq) {
+            jobs.push({ url: "https://api.betterlyrics.org/qq/getLyrics?s=" + et + "&a=" + ea + "&al=" + eb + "&d=" + dur,
+                        parse: function(b) { var j = JSON.parse(b); return (!j.score || j.score >= 0.80) ? Parsers.parseQrc(j.lyrics, dur, "QQ Music") : null; }});
+        }
+        if (jobs.length === 0) { startPhase2(); return; }
+        outstanding = jobs.length;
+        jobs.forEach(function(job) {
+            _get(ticket, job.url, 6500, function(ok, status, body) {
+                if (ok) { try { consider(job.parse(body)); } catch (e) {} }
+                doneOne(ok, status);
+            });
+        });
+    }
+
+    function startPhase2() {
+        phase2Started = true;
+        var jobs = [];
+        if (enabled.kugou) {
+            jobs.push(function() {
+                _get(ticket, "https://api.betterlyrics.org/kugou/getLyrics?s=" + et + "&a=" + ea + "&al=" + eb + "&d=" + dur, 6500, function(ok, st, body) {
+                    if (ok) { try { var d = Parsers.parseLrc(JSON.parse(body).lyrics, "KuGou"); if (d && d.quality >= 2) consider(d); } catch (e) {} }
+                    doneOne(ok, st);
+                });
+            });
+        }
+        if (enabled.lrclib) {
+            if (dur > 0) {
+                jobs.push(function() {
+                    _get(ticket, "https://lrclib.net/api/get?track_name=" + et + "&artist_name=" + ea + "&album_name=" + eb + "&duration=" + dur, 6500, function(ok, st, body) {
+                        if (ok) { try { var j = JSON.parse(body); consider(j.syncedLyrics ? Parsers.parseLrc(j.syncedLyrics, "LRCLIB") : Parsers.parsePlain(j.plainLyrics, "LRCLIB")); } catch (e) {} }
+                        doneOne(ok, st);
+                    });
+                });
+            }
+            jobs.push(function() {
+                _get(ticket, "https://lrclib.net/api/search?track_name=" + rt + "&artist_name=" + ra, 6500, function(ok, st, body) {
+                    if (ok) {
+                        try {
+                            var arr = JSON.parse(body), bestRow = null, bestSc = -1;
+                            for (var i = 0; i < arr.length && i < 35; ++i) {
+                                var r = arr[i];
+                                var sc = Matcher.scoreCandidate(title, artist, album, dur, r.trackName, r.artistName, r.albumName, r.duration, 3.0);
+                                if (sc < 0) continue;
+                                if (r.syncedLyrics) sc += 1000;
+                                if (sc > bestSc) { bestSc = sc; bestRow = r; }
+                            }
+                            if (bestRow) consider(bestRow.syncedLyrics ? Parsers.parseLrc(bestRow.syncedLyrics, "LRCLIB") : Parsers.parsePlain(bestRow.plainLyrics, "LRCLIB"));
+                        } catch (e) {}
+                    }
+                    doneOne(ok, st);
+                });
+            });
+        }
+        if (enabled.lyricsovh && ct && pa) {
+            jobs.push(function() {
+                _get(ticket, "https://api.lyrics.ovh/v1/" + ra + "/" + rt, 6500, function(ok, st, body) {
+                    if (ok) { try { consider(Parsers.parsePlain(JSON.parse(body).lyrics, "lyrics.ovh")); } catch (e) {} }
+                    doneOne(ok, st);
+                });
+            });
+        }
+        if (jobs.length === 0) { finished = true; onFinished(ticket, best, false); return; }
+        outstanding = jobs.length;
+        for (var i = 0; i < jobs.length; ++i) jobs[i]();
+    }
+
+    startPhase1();
+}
+
+if (typeof module !== "undefined") {
+    module.exports = { isAllowedHttps, _b64DecodeUtf8 };
+}

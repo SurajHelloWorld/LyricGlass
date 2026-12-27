@@ -203,11 +203,13 @@ ClassificationResult MusicClassifier::classify(const QString &identity,
     const QString allText = titleLow + ' ' + artistLow + ' ' + albumLow;
 
     // 4. Positive music markers (critical for official music videos on YouTube)
-    if (hasWordIndicator(titleLow, QStringLiteral(R"(\b(official\s+(music\s+)?video|official\s+audio|lyric(?:s)?\s+video|music\s+video|full\s+audio|visualizer|unplugged|acoustic|remix|live\s+at)\b)"))
-        || artistLow.contains(QStringLiteral("vevo"))
-        || artistLow.endsWith(QStringLiteral("- topic"))) {
+    if (hasWordIndicator(titleLow, QStringLiteral(R"(\b(official\s+(music\s+)?video|official\s+audio|lyric(?:s)?\s+video|music\s+video|full\s+audio|visualizer|unplugged|acoustic|remix|live\s+at)\b)"))) {
+        score += 30;
+        res.reasons << QStringLiteral("Official music/song indicator (+30)");
+    }
+    if (artistLow.contains(QStringLiteral("vevo")) || artistLow.endsWith(QStringLiteral("- topic"))) {
         score += 25;
-        res.reasons << QStringLiteral("Official music/song indicator (+25)");
+        res.reasons << QStringLiteral("Music channel indicator (+25)");
     }
 
     static const QStringList kSpokenGenres = {

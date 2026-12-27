@@ -60,8 +60,8 @@ PlasmoidItem {
         }
     ]
 
-    Plasmoid.toolTipMainText: ctrl.visible ? ctrl.trackTitle : i18n("LyricGlass")
-    Plasmoid.toolTipSubText: ctrl.visible
+    toolTipMainText: ctrl.visible ? ctrl.trackTitle : i18n("LyricGlass")
+    toolTipSubText: ctrl.visible
         ? (ctrl.trackArtist + (ctrl.providerName.length > 0 ? " · " + ctrl.providerName : ""))
         : i18n("Waiting for music")
 

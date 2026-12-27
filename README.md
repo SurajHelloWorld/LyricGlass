@@ -1,30 +1,56 @@
 # LyricGlass
 
-> **Status: Phase 3 Core Implementation Complete** — Native C++20/Qt 6 backend, isolated `lyricglass-helper`, baked RHI SDF Liquid Glass shaders (`.qsb`), Plasma 6 QML widget package, configuration pages, RPM spec, GitHub Actions CI, and QtTest unit suite are implemented and pushed. Real Plasma 6 desktop testing (Wayland/KWin) and release packaging (Phase 4 & 5) are next.
+> **Status:** Both editions build and pass automated checks across **Ubuntu**, **Fedora**, and **Arch Linux (KDE Plasma 6)**. The **pure-QML `.plasmoid` (KDE Store edition)** is the **primary product** — zero compiling, zero C++, zero KWallet prompts, ~57 KB with pre-baked cross-arch Qt 6 shaders. Live Plasma 6 Wayland desktop testing is the final step before tagging `v0.1.0`.
 
-A standalone, open-source **KDE Plasma 6** desktop widget that displays animated, real-time synchronized song lyrics from any MPRIS2-compatible music player or web browser, with genuine **Liquid Glass** SDF optics, intelligent music detection, adaptive artwork-derived colors, and a privacy-first out-of-process networking architecture.
+A standalone, open-source **KDE Plasma 6** desktop widget that displays animated, real-time synchronized song lyrics from any MPRIS2-compatible music player or web browser, with genuine **Liquid Glass** SDF optics, intelligent music detection, and a privacy-first design.
 
 LyricGlass is completely independent of [Gapless-Enhanced](https://github.com/SurajHelloWorld/Gapless-Enhanced) and does not require any specific music player to be installed.
 
 ## Target Platform
 
-- **All modern Linux distributions running KDE Plasma 6** (Fedora, Arch, Kubuntu, Debian, openSUSE, NixOS, etc.)
+- **All modern Linux distributions running KDE Plasma 6.0+** — including Fedora, Arch, Kubuntu, Debian, openSUSE, EndeavourOS, NixOS, and immutable OSes (SteamOS, Bazzite, Fedora Kinoite, Aeon)
 - Standard supported Linux kernels (**6.1+ LTS** and newer — kernel version is not a blocker for Liquid Glass shaders)
-- Wayland (primary) and X11, AMD & Intel integrated/dedicated GPUs, Qt 6.4+ (6.6+ recommended), KDE Frameworks 6.0+
+- Wayland (primary) and X11, AMD & Intel integrated/dedicated GPUs
 
-## Architecture Overview
+## Two Editions — Pick What Fits You
 
-| Component | Path | Purpose |
+| Feature | **KDE Store Pure-QML `.plasmoid` (Primary / Recommended)** | **Optional Native C++ Edition** |
 | :--- | :--- | :--- |
-| **Shared Types & JSON** | `src/common/` | `LyricsDocument`, `LyricLine`, `LyricWord`, `TrackMetadata`, IPC/cache serialization |
-| **Isolated Lyrics Helper** | `src/helper/` | Out-of-process `lyricglass-helper` (`QNetworkAccessManager`, max 4 concurrent, HTTPS-only, explicit host allowlist, no redirects/proxies, 512 KiB cap, 6.5 s timeout, immediate ticket cancellation, safe DTD-rejecting TTML/QRC/YRC/eLRC/LRC/KuGou parsers) |
-| **QML Extension Plugin** | `src/plugin/` | `MprisWatcher` (event-driven D-Bus with unique-owner mapping), `MusicClassifier`, `SessionSelector` (1500 ms hysteresis + lock), monotonic `SyncClock`, atomic XDG `LyricsCache`, `LocalLyrics` (sidecar + optional TagLib), `ArtworkPalette` (local only), `WallpaperProvider`, `SecretStore` (`KF6::Wallet` + `0600` fallback), `HelperClient`, `LyricGlassController` |
-| **Plasma 6 Widget Package** | `package/` | `metadata.json` (`X-Plasma-API-Minimum-Version: 6.0`), `PlasmoidItem` `main.qml`, `GlassSurface.qml`, `LyricRow.qml` (HarfBuzz-safe dual-layer LTR/RTL karaoke sweep), `WaveLoader.qml`, `HoverControls.qml`, KConfigXT `main.xml`, 6 native Kirigami config pages |
-| **SDF Liquid Glass Shaders** | `package/contents/ui/shaders/` | Qt 6 RHI GLSL 440 vertex/fragment shaders baked via `qsb` (rounded-box SDF bevel, Snell UV refraction, RGB chromatic dispersion, Fresnel specular rim, interior blur) |
-| **Automated Tests** | `tests/tst_lyricglass.cpp` | QtTest suite covering matching/Bollywood normalization, XXE rejection, Better Lyrics `preferWordStart`, QRC/YRC/KuGou/eLRC/Urdu RTL, music classifier, hysteresis, monotonic sync clock, atomic cache/recovery, host allowlist, and isolated helper IPC |
-| **Phase 2 WebGL Prototype** | `prototype/index.html` | Standalone visual prototype (not embedded in the native widget) |
+| Install | 1-click from **KDE Store / Get New Widgets…** or `kpackagetool6` | Compile via `./scripts/install.sh` or RPM |
+| Works on immutable OSes (SteamOS / Kinoite / Bazzite) | Yes | Limited (requires overlay/packaging) |
+| KWallet prompts | **None** | Optional (`KF6::Wallet` with `0600` fallback) |
+| Liquid Glass SDF shaders (`.qsb`) | Yes (pre-baked cross-arch bytecode bundled) | Yes |
+| MPRIS2 music detection & hysteresis | Yes (`org.kde.plasma.private.mpris` + `Classifier.js`) | Yes (event-driven D-Bus + `SessionSelector`) |
+| Providers | Better Lyrics (TTML), QQ Music (QRC), KuGou, LRCLIB, lyrics.ovh (keyless HTTPS) | All above + LRC.RED (with contact email) & NetEase (YRC) |
+| Local sidecar `.lrc` & embedded TagLib tags | No | Yes |
+| Persistent cache | `QtQuick.LocalStorage` SQLite | Atomic XDG JSON files |
+| Network isolation | Strict HTTPS host allowlist, timeouts, 512 KiB cap | Same + out-of-process `lyricglass-helper` |
+| Automatic artwork-derived colors | KDE accent / white / monochrome / custom | Local artwork palette extraction |
 
-## Build & Test
+## Quick Install — Pure-QML `.plasmoid` (All KDE Plasma 6 Distros)
+
+```bash
+# Install from a built/downloaded .plasmoid archive:
+kpackagetool6 --type Plasma/Applet --install LyricGlass-v0.1.0.plasmoid
+
+# Or build it yourself (requires only qt6 shader tools / qsb):
+./scripts/build-plasmoid.sh
+kpackagetool6 --type Plasma/Applet --install dist/LyricGlass-v0.1.0.plasmoid
+```
+
+To remove:
+
+```bash
+kpackagetool6 --type Plasma/Applet --remove io.github.SurajHelloWorld.LyricGlass
+```
+
+After installing, right-click your KDE Plasma 6 desktop → **Add Widgets…** → search **LyricGlass**.
+
+*(For **KDE Store** submission, upload `dist/LyricGlass-v0.1.0.plasmoid` directly — it contains `metadata.json` at root, `COPYING`, `NOTICE.md`, pure QML/JS, and pre-baked `.qsb` shader bytecode.)*
+
+## Optional: Build the Full Native C++ Edition
+
+Only needed if you want TagLib embedded lyrics, local sidecar `.lrc` files, out-of-process `lyricglass-helper`, or optional `lrc.red`/NetEase/`KF6::Wallet` support.
 
 ### Dependencies
 
@@ -32,56 +58,48 @@ LyricGlass is completely independent of [Gapless-Enhanced](https://github.com/Su
 - **Ubuntu / Debian:** `cmake ninja-build g++ pkg-config qt6-base-dev qt6-declarative-dev qt6-shadertools-dev libtag1-dev` (plus `libkf6wallet-dev` on KDE Plasma 6 releases)
 - **Arch Linux:** `cmake ninja gcc pkgconf qt6-base qt6-declarative qt6-shadertools kwallet taglib`
 
-### Quick Install (Any Linux Distro with KDE Plasma 6)
-
 ```bash
-./scripts/install.sh
+./scripts/install.sh      # build, test, and install
+./scripts/uninstall.sh    # remove cleanly
 ```
 
-Or manually:
+## Architecture Overview
 
-```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
-cmake --build build
-ctest --test-dir build --output-on-failure
-sudo cmake --install build
-```
-
-To uninstall cleanly:
-
-```bash
-./scripts/uninstall.sh
-```
-
-After installing, right-click your KDE Plasma 6 desktop → **Add Widgets…** → search **LyricGlass**.
-
-> **Minimum requirement:** **KDE Plasma 6.0+** on any modern Linux distribution (Fedora, Arch, Kubuntu, Debian, openSUSE, EndeavourOS, NixOS, etc.). No specific distro or bleeding-edge kernel is required.
+| Component | Path | Purpose |
+| :--- | :--- | :--- |
+| **Pure-QML KDE Store Package** | `plasmoid/` | Primary distro-independent widget (`org.kde.plasma.private.mpris`, `Matcher.js`, `Classifier.js`, `Parsers.js`, `Providers.js`, `Cache.js`, `GlassSurface.qml`, `LyricRow.qml`, `WaveLoader.qml`, `HoverControls.qml`, 6 Kirigami config pages) |
+| **Plasmoid Builder** | `scripts/build-plasmoid.sh` | Bakes cross-arch `.qsb` shaders, packages `dist/LyricGlass-v0.1.0.plasmoid`, generates `dist/SHA256SUMS` |
+| **JS Unit Tests** | `tests/test_js_modules.js` | Node.js test suite for `Matcher.js`, `Classifier.js`, `Parsers.js` (TTML/QRC/eLRC/XXE/RTL), and `Providers.js` HTTPS allowlist |
+| **Optional C++ Helper** | `src/helper/` | Out-of-process `lyricglass-helper` (max 4 concurrent, HTTPS-only, explicit host allowlist, no redirects/proxies, 512 KiB cap, 6.5 s timeout, safe parsers) |
+| **Optional C++ QML Plugin** | `src/plugin/` | `MprisWatcher`, `MusicClassifier`, `SessionSelector`, `SyncClock`, `LyricsCache`, `LocalLyrics`, `ArtworkPalette`, `WallpaperProvider`, `SecretStore`, `HelperClient`, `LyricGlassController` |
+| **Optional C++ Package** | `package/` | Plasma 6 widget frontend consuming `io.github.SurajHelloWorld.LyricGlass` |
+| **C++ Unit Tests** | `tests/tst_lyricglass.cpp` | QtTest suite covering C++ matching, parsing, classification, hysteresis, sync clock, atomic cache, and helper IPC |
+| **SDF Liquid Glass Shaders** | `plasmoid/contents/ui/shaders/` | Qt 6 RHI GLSL 440 vertex/fragment shaders (rounded-box SDF bevel, Snell UV refraction, RGB chromatic dispersion, Fresnel specular rim, interior blur) |
+| **Phase 2 WebGL Prototype** | `prototype/index.html` | Standalone visual prototype (not embedded in the native widget) |
 
 ## Privacy & Security
 
 - Zero telemetry, analytics, ads, audio uploading, library scanning, microphone access, screen recording, or remote album artwork downloading.
-- File paths, `xesam:url`, and `mpris:artUrl` never cross IPC to `lyricglass-helper`.
-- Optional credentials (`lrc.red` contact email, Better Lyrics API key) are isolated strictly to their matching provider host and stored in `KF6::Wallet` when available.
+- In the **KDE Store pure-QML edition**: zero KWallet usage, zero credentials stored, strictly keyless HTTPS endpoints on an explicit host allowlist (`api.betterlyrics.org`, `lyrics.kugou.com`, `lrclib.net`, `api.lyrics.ovh`). Only minimal title, artist, album, and duration metadata are sent.
+- Optional **Liquid Glass wallpaper refraction** only loads a local file path (`file://` or `/...`) you explicitly choose — never screenshots or remote URLs.
 - Offline-only mode disables all network lookups completely.
+
+## Honest Notes on Limitations
+
+- **MPRIS music detection:** Cannot be 100% perfect from MPRIS metadata alone (browsers vary in what `xesam:*` fields they expose). Strict/Balanced/Permissive modes, allowlists/blocklists, and a per-track manual override are provided.
+- **Liquid Glass refraction:** Tier 1 (`Qt 6 ShaderEffect`) bends a static local wallpaper texture cleanly on every Plasma 6 distro. Live refraction of arbitrary moving windows behind a floating desktop widget requires a compositor-level KWin effect (Tier 2).
+- **SELinux:** Normal user-session widgets run unconfined with no custom policy required. Live enforcing-mode verification is still pending on real hardware.
 
 ## Verification Status
 
-Verified across **three Linux distribution families** via GitHub Actions CI ([run `52132077300`](https://github.com/SurajHelloWorld/LyricGlass/actions/runs/52132077300)) and local build:
+Automated checks run locally and in GitHub Actions CI:
 
-- **Ubuntu 24.04 (`Qt 6.4.2`, GCC 13, TagLib, `qsb`):** Build + `ctest` (headless, `QT_QPA_PLATFORM=offscreen`) **PASSED**
-- **Fedora (`Qt 6.10.3`, `KF6::Wallet 6.30`, ECM, TagLib, `qsb`):** Build + `ctest` **PASSED**
-- **Arch Linux (full KDE Plasma 6 `plasma-workspace`, `kwallet`, ECM, TagLib, `qsb`):** Build + `cmake --install` + `ctest` + `kpackagetool6 --type Plasma/Applet --install package` + `metadata.json` validation **PASSED**
-- **QML lint (`qmllint --bare`):** **0 syntax errors** across all QML files
+- **Pure-QML JS unit tests (`tests/test_js_modules.js`):** 9/9 passed
+- **Pure-QML `.plasmoid` build (`scripts/build-plasmoid.sh`):** 57 KB archive with baked `.qsb` shaders + `SHA256SUMS` + `kpackagetool6` install validation
+- **Optional C++ edition (`ubuntu-qt6`, `fedora-kde6`, `arch-kde6`):** Builds and passes `ctest` (`QT_QPA_PLATFORM=offscreen`)
+- **QML syntax (`qmllint --bare`):** 0 syntax errors
 
-*Still requires your real desktop for final Phase 4/5 sign-off:* live `plasmashell` Wayland visual rendering, multi-monitor fractional scaling check, live third-party lyrics providers, and real `KWallet` unlock prompt.
-
-## Roadmap
-
-- [x] **Phase 1:** Research & architecture (`docs/architecture.md`)
-- [x] **Phase 2:** Interactive WebGL SDF Liquid Glass prototype (`prototype/index.html`)
-- [x] **Phase 3:** Native Plasma 6 C++/QML widget, `lyricglass-helper`, shaders, config UI & unit tests
-- [ ] **Phase 4:** Live Plasma 6 Wayland testing, multi-player/multi-monitor/scaling polish & performance profiling
-- [ ] **Phase 5:** Distro packages (RPM/SRPM, build guides, checksums) & GitHub Releases
+*Still requires a real KDE Plasma 6 desktop for final sign-off:* live `plasmashell` Wayland rendering, wallpaper refraction, multi-monitor fractional scaling, live third-party lyrics endpoints, and SELinux enforcing verification.
 
 ## License
 

@@ -6,6 +6,39 @@ on:
   pull_request:
 
 jobs:
+  plasmoid-kde-store:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Qt 6 Shader Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev qt6-declarative-dev qt6-shadertools-dev
+      - name: Run Pure-QML JS Unit Tests
+        run: node tests/test_js_modules.js
+      - name: Build Distro-Independent .plasmoid Archive
+        run: ./scripts/build-plasmoid.sh
+      - name: Validate QML Syntax (Pure-QML Edition)
+        run: |
+          if /usr/lib/qt6/bin/qmllint --bare \
+              plasmoid/contents/config/config.qml \
+              plasmoid/contents/ui/main.qml \
+              plasmoid/contents/ui/components/*.qml \
+              plasmoid/contents/ui/config/*.qml 2>&1 | grep -i '^Error:'; then
+            exit 1
+          fi
+          echo "ZERO QML SYNTAX ERRORS"
+      - name: Upload KDE Store .plasmoid Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LyricGlass-plasmoid
+          path: |
+            dist/*.plasmoid
+            dist/SHA256SUMS
+
   ubuntu-qt6:
     runs-on: ubuntu-24.04
     steps:
@@ -14,7 +47,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build g++ qt6-base-dev qt6-declarative-dev qt6-shadertools-dev libtag1-dev
-      - name: Configure & Build
+      - name: Configure & Build (Optional C++ Edition)
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON && cmake --build build
       - name: Run Automated Tests
         run: ctest --test-dir build --output-on-failure
@@ -27,7 +60,7 @@ jobs:
       - name: Install Fedora KDE Plasma 6 / KF6 / Qt 6 deps
         run: |
           dnf install -y cmake ninja-build gcc-c++ pkgconfig qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel kf6-kwallet-devel extra-cmake-modules taglib-devel
-      - name: Configure & Build (with KF6::Wallet + ECM)
+      - name: Configure & Build (Optional C++ Edition with KF6::Wallet + ECM)
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON && cmake --build build
       - name: Run Automated Tests
         run: ctest --test-dir build --output-on-failure
@@ -39,16 +72,25 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Arch KDE Plasma 6 / KF6 / Qt 6 deps
         run: |
-          pacman -Sy --noconfirm cmake ninja gcc pkgconf qt6-base qt6-declarative qt6-shadertools kwallet extra-cmake-modules taglib plasma-workspace
-      - name: Configure, Build & Install Check
+          pacman -Sy --noconfirm cmake ninja gcc pkgconf qt6-base qt6-declarative qt6-shadertools kwallet extra-cmake-modules taglib plasma-workspace nodejs python
+      - name: Test & Package Pure-QML .plasmoid (KDE Store Edition)
+        run: |
+          node tests/test_js_modules.js
+          ./scripts/build-plasmoid.sh
+          python3 -c 'import json; d=json.load(open("plasmoid/metadata.json")); assert d["X-Plasma-API-Minimum-Version"]=="6.0" and d["KPackageStructure"]=="Plasma/Applet"'
+          if command -v kpackagetool6 >/dev/null 2>&1; then
+            kpackagetool6 --type Plasma/Applet --install dist/LyricGlass-*.plasmoid
+            kpackagetool6 --type Plasma/Applet --remove io.github.SurajHelloWorld.LyricGlass
+          fi
+      - name: Configure, Build & Install Check (Optional C++ Edition)
         run: |
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=ON
           cmake --build build
           cmake --install build --prefix /tmp/lyricglass-stage
       - name: Run Automated Tests
         run: ctest --test-dir build --output-on-failure
-      - name: Validate QML & Metadata (KDE Plasma 6)
+      - name: Validate QML & Metadata (C++ Edition)
         run: |
           python3 -c 'import json; d=json.load(open("package/metadata.json")); assert d["X-Plasma-API-Minimum-Version"]=="6.0" and d["KPackageStructure"]=="Plasma/Applet"'
-          if command -v qmllint6 >/dev/null 2>&1; then qmllint6 package/contents/ui/components/*.qml package/contents/ui/config/*.qml || true; fi
+          if command -v qmllint6 >/dev/null 2>&1; then qmllint6 plasmoid/contents/ui/components/*.qml plasmoid/contents/ui/config/*.qml package/contents/ui/components/*.qml package/contents/ui/config/*.qml || true; fi
           if command -v kpackagetool6 >/dev/null 2>&1; then kpackagetool6 --type Plasma/Applet --install package; fi
