@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SurajHelloWorld
-// 7-bar cosine-phase waveform loader inspired by Gapless-Enhanced (GPL-3.0).
+// 7-bar framerate-independent VSync waveform loader inspired by Gapless-Enhanced (GPL-3.0).
 import QtQuick
 
 Row {
@@ -12,11 +12,9 @@ Row {
     spacing: 6
     visible: active
 
-    Timer {
-        interval: 16
-        repeat: true
+    FrameAnimation {
         running: root.active
-        onTriggered: root.phase += 0.095
+        onTriggered: root.phase += Math.min(0.05, frameTime) * 5.8
     }
 
     Repeater {

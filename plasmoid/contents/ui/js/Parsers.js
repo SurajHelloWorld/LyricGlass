@@ -17,6 +17,25 @@ function detectRtl(text) {
     return rtl > 0 && rtl >= ltr;
 }
 
+function detectScript(text) {
+    var s = String(text || "");
+    var dev = 0, gur = 0, rtl = 0, indic = 0, lat = 0;
+    for (var i = 0; i < s.length; ++i) {
+        var c = s.charCodeAt(i);
+        if ((c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) || (c >= 0x0870 && c <= 0x08FF) || (c >= 0xFB50 && c <= 0xFEFC) || (c >= 0x0590 && c <= 0x05FF)) ++rtl;
+        else if (c >= 0x0900 && c <= 0x097F) ++dev;
+        else if (c >= 0x0A00 && c <= 0x0A7F) ++gur;
+        else if ((c >= 0x0980 && c <= 0x09FF) || (c >= 0x0A80 && c <= 0x0DFF)) ++indic;
+        else if ((c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A)) ++lat;
+    }
+    var m = Math.max(rtl, dev, gur, indic);
+    if (m === 0 || (lat > m * 2)) return "latin";
+    if (rtl === m) return "urdu";
+    if (dev === m) return "devanagari";
+    if (gur === m) return "gurmukhi";
+    return "indic";
+}
+
 function unescapeXml(s) {
     return String(s || "")
         .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
@@ -115,7 +134,7 @@ function parseTtml(xml, durationSec, preferWordStart, provider) {
                 validWords.push({ beginMs: w.beginMs, endMs: end, startChar: sCh, endChar: eCh, text: lineText.substring(sCh, eCh) });
             }
         }
-        lines.push({ startMs: lineStart, endMs: pEnd > lineStart ? pEnd : -1, text: lineText, isRtl: detectRtl(lineText), words: validWords });
+        lines.push({ startMs: lineStart, endMs: pEnd > lineStart ? pEnd : -1, text: lineText, isRtl: detectRtl(lineText), script: detectScript(lineText), words: validWords });
     }
     if (lines.length === 0) return null;
     lines.sort(function(a, b) { return a.startMs - b.startMs; });
@@ -144,7 +163,7 @@ function parseQrc(xml, durationSec, provider) {
             var sc = text.length; text += wt;
             words.push({ beginMs: wb, endMs: wb + wl, startChar: sc, endChar: text.length, text: wt });
         }
-        if (words.length > 0) lines.push({ startMs: st, endMs: st + len, text: text, isRtl: detectRtl(text), words: words });
+        if (words.length > 0) lines.push({ startMs: st, endMs: st + len, text: text, isRtl: detectRtl(text), script: detectScript(text), words: words });
     }
     return lines.length > 0 ? { quality: 3, format: "qrc", provider: provider || "QQ Music", lines: lines } : null;
 }
@@ -203,9 +222,9 @@ function parseLrc(text, provider) {
                         words[wi].startChar = Math.max(0, words[wi].startChar - lead);
                         words[wi].endChar = Math.min(trimmedOut.length, Math.max(words[wi].startChar, words[wi].endChar - lead));
                     }
-                    lines.push({ startMs: st, endMs: -1, text: trimmedOut, isRtl: detectRtl(trimmedOut), words: words });
+                    lines.push({ startMs: st, endMs: -1, text: trimmedOut, isRtl: detectRtl(trimmedOut), script: detectScript(trimmedOut), words: words });
                 } else {
-                    lines.push({ startMs: st, endMs: -1, text: body, isRtl: detectRtl(body), words: [] });
+                    lines.push({ startMs: st, endMs: -1, text: body, isRtl: detectRtl(body), script: detectScript(body), words: [] });
                 }
             }
         } else if (line && !(line[0] === "[" && line[line.length - 1] === "]") && plain.length < MAX_LINES) {
@@ -232,11 +251,11 @@ function parsePlain(text, provider) {
     var raw = text.split("\n"), lines = [];
     for (var i = 0; i < raw.length && lines.length < MAX_LINES; ++i) {
         var s = raw[i].trim();
-        if (s) lines.push({ startMs: -1, endMs: -1, text: s, isRtl: detectRtl(s), words: [] });
+        if (s) lines.push({ startMs: -1, endMs: -1, text: s, isRtl: detectRtl(s), script: detectScript(s), words: [] });
     }
     return lines.length > 0 ? { quality: 1, format: "plain", provider: provider || "Plain", lines: lines } : null;
 }
 
 if (typeof module !== "undefined") {
-    module.exports = { detectRtl, parseTtml, parseQrc, parseLrc, parsePlain };
+    module.exports = { detectRtl, detectScript, parseTtml, parseQrc, parseLrc, parsePlain };
 }

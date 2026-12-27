@@ -100,7 +100,7 @@ KCM.SimpleKCM {
             wrapMode: Text.Wrap
             opacity: 0.72
             font.pixelSize: 11
-            text: i18n("Without a wallpaper image selected, Liquid Glass uses its built-in optical specular shader fallback. Never takes screenshots.")
+            text: i18n("LyricGlass automatically refracts your live KDE Plasma 6 desktop wallpaper. Select an image only if you want to override it. Never takes screenshots.")
         }
         QQC2.Slider {
             id: tintSlider

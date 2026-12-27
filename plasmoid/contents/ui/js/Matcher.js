@@ -2,11 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SurajHelloWorld
 // Recording-aware track matching for LyricGlass (KDE Store pure-QML edition).
+// NOTE: Qt 6 QJSEngine does NOT support ES2018 \p{L}/\p{N}/\p{M} regex escapes,
+// so normalizeKey strips whitespace & punctuation via explicit Unicode ranges while
+// preserving ALL Indic, Urdu/Arabic, CJK, Cyrillic, Latin letters, digits & matras.
 
 function cleanTitle(title) {
     var s = String(title || "").trim();
-    var bracketNoise = /\s*(?:\(|\[)\s*(?:official\s+(?:music\s+)?(?:video|audio|lyric\s+video|hd|4k|visualizer)|lyric(?:s)?\s+video|full\s+(?:video|audio|song)|hd\s+video|4k\s+video|from\s+[^)\]]+|feat\.?\s+[^)\]]+|ft\.?\s+[^)\]]+|featuring\s+[^)\]]+|remaster(?:ed)?(?:\s+\d{4})?|explicit|clean(?:\s+version)?|album\s+version|radio\s+edit|original\s+motion\s+picture\s+soundtrack|ost)\s*(?:\)|\])/ig;
-    var dashNoise = /\s*[-–—|]\s*(?:official\s+(?:music\s+)?(?:video|audio)|lyric(?:s)?\s+video|from\s+["“']?[^|]+["”']?|remaster(?:ed)?(?:\s+\d{4})?|hd|4k|visualizer|full\s+song|audio|video)\s*$/i;
+    var bracketNoise = /\s*(?:\(|\[)\s*(?:official\s+(?:music\s+|lyrical\s+)?(?:video|audio|lyric(?:s)?\s+video|hd|4k|visualizer)|lyric(?:s|al)?\s+video|lyrical|full\s+(?:video\s+song|audio\s+song|video|audio|song)|video\s+song|audio\s+song|hd\s+video|4k\s+video|from\s+[^)\]]+|feat\.?\s+[^)\]]+|ft\.?\s+[^)\]]+|featuring\s+[^)\]]+|remaster(?:ed)?(?:\s+\d{4})?|explicit|clean(?:\s+version)?|album\s+version|radio\s+edit|original\s+motion\s+picture\s+soundtrack|ost)\s*(?:\)|\])/ig;
+    var dashNoise = /\s*[-–—|]\s*(?:official\s+(?:music\s+|lyrical\s+)?(?:video|audio)|lyric(?:s|al)?\s+video|lyrical|from\s+["“']?[^|]+["”']?|remaster(?:ed)?(?:\s+\d{4})?|hd|4k|visualizer|full\s+(?:video\s+|audio\s+)?song|video\s+song|audio\s+song|audio|video)\s*$/i;
     for (var pass = 0; pass < 4; ++pass) {
         var prev = s;
         s = s.replace(bracketNoise, "").replace(dashNoise, "");
@@ -16,6 +19,16 @@ function cleanTitle(title) {
         if (s === prev) break;
     }
     return s;
+}
+
+function splitTitleArtist(rawTitle) {
+    var s = String(rawTitle || "").trim();
+    var m = s.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+    if (!m) return { title: s, artist: "" };
+    var left = m[1].trim();
+    var right = m[2].trim();
+    if (!left || !right) return { title: s, artist: "" };
+    return { artist: left, title: right };
 }
 
 function primaryArtist(artist) {
@@ -32,10 +45,17 @@ function primaryArtist(artist) {
     return s;
 }
 
+// Explicit Qt 6 QJSEngine-safe Unicode punctuation/whitespace stripper.
+// Preserves Hindi (Devanagari), Punjabi (Gurmukhi/Shahmukhi), Urdu/Arabic, Bengali,
+// Gujarati, Tamil, Telugu, Kannada, Malayalam, CJK, Hangul, Cyrillic, Latin + combining marks.
+var _STRIP_RE = /[\s\u0000-\u002F\u003A-\u0040\u005B-\u0060\u007B-\u00BF\u00D7\u00F7\u060C\u061B\u061F\u0640\u066A-\u066D\u06D4\u0964\u0965\u2000-\u206F\u2E00-\u2E7F\u3000-\u303F\uFEFF\uFF00-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]+/g;
+
 function normalizeKey(input) {
     var s = String(input || "");
-    if (typeof s.normalize === "function") s = s.normalize("NFKC");
-    return s.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, "");
+    if (typeof s.normalize === "function") {
+        try { s = s.normalize("NFKC"); } catch (e) {}
+    }
+    return s.toLowerCase().replace(_STRIP_RE, "");
 }
 
 function keysEqual(a, b) {
@@ -52,7 +72,7 @@ function recordingVariant(title) {
 }
 
 function scoreCandidate(qTitle, qArtist, qAlbum, qDurSec, cTitle, cArtist, cAlbum, cDurSec, maxDelta) {
-    var limit = (typeof maxDelta === "number") ? maxDelta : 3.0;
+    var limit = (typeof maxDelta === "number") ? maxDelta : 4.5;
     if (recordingVariant(qTitle) !== recordingVariant(cTitle)) return -1;
 
     var titleExact = keysEqual(qTitle, cTitle);
@@ -76,5 +96,5 @@ function scoreCandidate(qTitle, qArtist, qAlbum, qDurSec, cTitle, cArtist, cAlbu
 
 // Node.js test hook (ignored by QML engine)
 if (typeof module !== "undefined") {
-    module.exports = { cleanTitle, primaryArtist, normalizeKey, keysEqual, recordingVariant, scoreCandidate };
+    module.exports = { cleanTitle, splitTitleArtist, primaryArtist, normalizeKey, keysEqual, recordingVariant, scoreCandidate };
 }

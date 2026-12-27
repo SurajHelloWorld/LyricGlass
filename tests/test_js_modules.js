@@ -46,9 +46,17 @@ test("Matcher cleans Bollywood/YouTube suffixes and preserves variants", () => {
     assert.ok(Matcher.scoreCandidate("Track", "Artist", "", 200, "Track", "Artist", "", 215) < 0);
 });
 
-test("Matcher handles Hindi Devanagari and Punjabi Gurmukhi Unicode", () => {
-    assert.ok(Matcher.keysEqual("तुम ही हो", "तुम ही हो"));
-    assert.ok(Matcher.keysEqual("ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ"));
+test("Matcher handles Hindi Devanagari, Punjabi Gurmukhi & Urdu punctuation cleanly", () => {
+    assert.strictEqual(Matcher.normalizeKey("तुम ही हो।"), "तुमहीहो");
+    assert.strictEqual(Matcher.normalizeKey("ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ!"), "ਸਤਿ" + "ਸ੍ਰੀ" + "ਅਕਾਲ");
+    assert.strictEqual(Matcher.normalizeKey("تم ہی ہو، میری زندگی؟"), "تمہیہومیریزندگی");
+    assert.ok(Matcher.keysEqual("तुम ही हो", "तुम ही हो!"));
+    assert.ok(Matcher.keysEqual("ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ", "ਸਤਿ-ਸ੍ਰੀ-ਅਕਾਲ"));
+    assert.ok(Matcher.keysEqual("تم ہی ہو", "تم ہی ہو؟"));
+    const split = Matcher.splitTitleArtist("Arijit Singh - Tum Hi Ho");
+    assert.strictEqual(split.artist, "Arijit Singh");
+    assert.strictEqual(split.title, "Tum Hi Ho");
+    assert.strictEqual(Matcher.cleanTitle("Kesariya (Lyrical Video) | Brahmastra"), "Kesariya");
 });
 
 test("Classifier distinguishes music from tutorials, podcasts, and ads", () => {
@@ -58,6 +66,9 @@ test("Classifier distinguishes music from tutorials, podcasts, and ads", () => {
 
     const ytMusic = Classifier.classify({ identity: "Chromium", desktopEntry: "chromium", title: "Midnight Drive (Official Music Video)", artist: "Synthwave - Topic", album: "", durationSec: 210 }, 1, "", "", false);
     assert.strictEqual(ytMusic.accepted, true);
+
+    const bollywoodLyrical = Classifier.classify({ identity: "Firefox", desktopEntry: "firefox", title: "Tum Hi Ho (Lyrical Video)", artist: "Arijit Singh", album: "", durationSec: 262 }, 1, "", "", false);
+    assert.strictEqual(bollywoodLyrical.accepted, true);
 
     const ytTut = Classifier.classify({ identity: "Firefox", desktopEntry: "firefox", title: "How to install Linux Tutorial", artist: "Tech Channel", album: "", durationSec: 840 }, 1, "", "", false);
     assert.strictEqual(ytTut.accepted, false);
@@ -121,12 +132,19 @@ test("Parsers parse enhanced LRC with leading whitespace trimmed cleanly", () =>
     assert.strictEqual(doc.lines[0].words[0].beginMs, 1100);
 });
 
-test("Parsers detect Urdu RTL and keep Hindi Devanagari LTR", () => {
+test("Parsers detect Urdu RTL and Hindi/Punjabi/Urdu scripts", () => {
     assert.strictEqual(Parsers.detectRtl("تم ہی ہو میری زندگی"), true);
     assert.strictEqual(Parsers.detectRtl("तुम ही हो मेरी ज़िंदगी"), false);
-    const plain = Parsers.parsePlain("تم ہی ہو\nतुम ही हो", "Plain");
+    assert.strictEqual(Parsers.detectScript("تم ہی ہو میری زندگی"), "urdu");
+    assert.strictEqual(Parsers.detectScript("तुम ही हो मेरी ज़िंदगी"), "devanagari");
+    assert.strictEqual(Parsers.detectScript("ਤੂੰ ਮੇਰੀ ਜ਼ਿੰਦਗੀ"), "gurmukhi");
+    assert.strictEqual(Parsers.detectScript("Hello world"), "latin");
+    const plain = Parsers.parsePlain("تم ہی ہو\nतुम ही हो\nਤੂੰ ਮੇਰੀ", "Plain");
     assert.strictEqual(plain.lines[0].isRtl, true);
+    assert.strictEqual(plain.lines[0].script, "urdu");
     assert.strictEqual(plain.lines[1].isRtl, false);
+    assert.strictEqual(plain.lines[1].script, "devanagari");
+    assert.strictEqual(plain.lines[2].script, "gurmukhi");
 });
 
 test("Providers enforce strict HTTPS allowlist and UTF-8 base64 decoding", () => {

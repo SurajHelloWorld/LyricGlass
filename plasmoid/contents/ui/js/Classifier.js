@@ -71,7 +71,7 @@ function classify(info, mode, allowCsv, blockCsv, manualOverride) {
     var artistL = artist.toLowerCase();
     var allText = titleL + " " + artistL + " " + album.toLowerCase();
 
-    if (/\b(official\s+(music\s+)?video|official\s+audio|lyric(?:s)?\s+video|music\s+video|full\s+audio|visualizer|unplugged|acoustic|remix|live\s+at)\b/.test(titleL)) {
+    if (/\b(official\s+(music\s+|lyrical\s+)?video|official\s+audio|lyric(?:s|al)?\s+video|lyrical|music\s+video|full\s+(?:video\s+|audio\s+)?song|video\s+song|audio\s+song|full\s+audio|visualizer|unplugged|acoustic|remix|live\s+at)\b/.test(titleL)) {
         score += 30; reasons.push("Official music indicator (+30)");
     }
     if (artistL.indexOf("vevo") >= 0 || artistL.endsWith("- topic")) {

@@ -3,6 +3,7 @@
 // Pure-QML KDE Plasma 6 edition of LyricGlass (KDE Store 1-click install).
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
@@ -11,6 +12,7 @@ import org.kde.plasma.private.mpris as Mpris
 
 import "components"
 import "js/Classifier.js" as Classifier
+import "js/Matcher.js" as Matcher
 import "js/Parsers.js" as Parsers
 import "js/Providers.js" as Providers
 import "js/Cache.js" as Cache
@@ -195,12 +197,40 @@ PlasmoidItem {
         return id + "|" + de;
     }
 
+    readonly property string autoFontFamily: {
+        var preferred = ["SF Pro Display", "Inter Display", "Inter", "Plus Jakarta Sans", "Manrope", "DM Sans", "Geist", "Cantarell", "Noto Sans"];
+        var installed = {};
+        try {
+            var list = Qt.fontFamilies();
+            for (var i = 0; i < list.length; ++i) installed[String(list[i]).toLowerCase()] = String(list[i]);
+            for (var j = 0; j < preferred.length; ++j) {
+                var hit = installed[preferred[j].toLowerCase()];
+                if (hit) return hit;
+            }
+        } catch (e) {}
+        return "";
+    }
+
+    readonly property string resolvedFontFamily: {
+        var custom = String(Plasmoid.configuration.fontFamily || "").trim();
+        return custom.length > 0 ? custom : root.autoFontFamily;
+    }
+
     function playerInfoFor(p) {
+        var t = String(p.track || "").trim();
+        var a = String(p.artist || "").trim();
+        if (!a && t.length > 0) {
+            var split = Matcher.splitTitleArtist(t);
+            if (split.artist) {
+                a = split.artist;
+                t = split.title;
+            }
+        }
         return {
             identity: String(p.identity || ""),
             desktopEntry: String(p.desktopEntry || ""),
-            title: String(p.track || ""),
-            artist: String(p.artist || ""),
+            title: t,
+            artist: a,
             album: String(p.album || ""),
             durationSec: (Number(p.length || 0) > 0) ? Number(p.length) / 1000000.0 : 0
         };
@@ -591,11 +621,9 @@ PlasmoidItem {
         onTriggered: root.selectBestPlayer()
     }
 
-    // Low-overhead monotonic interpolation timer — STOPPED whenever hidden or paused.
-    Timer {
-        id: syncTimer
-        interval: (root.isWordSynced && !Plasmoid.configuration.reducedMotion) ? 16 : 80
-        repeat: true
+    // VSync-locked monotonic playback clock (60/120/144/165 Hz) — STOPPED whenever hidden or paused.
+    FrameAnimation {
+        id: syncFrame
         running: root.playing && root.widgetVisible && root.hasLyrics
         onTriggered: {
             var now = Date.now();
@@ -648,6 +676,7 @@ PlasmoidItem {
                 id: panelLabel
                 Layout.fillWidth: true
                 elide: Text.ElideRight
+                font.family: root.resolvedFontFamily
                 font.weight: Font.DemiBold
                 text: {
                     if (root.activeLineIndex >= 0 && root.activeLineIndex < root.lines.length)
@@ -665,9 +694,9 @@ PlasmoidItem {
     // Desktop & Panel-popup full representation
     fullRepresentation: Item {
         id: fullRoot
-        implicitWidth: Plasmoid.configuration.layoutMode === 2 ? 480 : 600
+        implicitWidth: Plasmoid.configuration.layoutMode === 2 ? 480 : 620
         implicitHeight: Plasmoid.configuration.layoutMode === 2 ? 96
-                      : Plasmoid.configuration.layoutMode === 3 ? 380 : 250
+                      : Plasmoid.configuration.layoutMode === 3 ? 400 : 260
 
         readonly property int layoutMode: Plasmoid.configuration.layoutMode
         readonly property bool useGlass: layoutMode === 1 || layoutMode === 3
@@ -675,8 +704,8 @@ PlasmoidItem {
 
         opacity: !activeVisible ? 0.0 : (root.dimmed ? 0.56 : 1.0)
         scale: activeVisible ? 1.0 : 0.96
-        Behavior on opacity { enabled: !Plasmoid.configuration.reducedMotion; NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
-        Behavior on scale { enabled: !Plasmoid.configuration.reducedMotion; NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+        Behavior on opacity { enabled: !Plasmoid.configuration.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutQuint } }
+        Behavior on scale { enabled: !Plasmoid.configuration.reducedMotion; NumberAnimation { duration: 460; easing.type: Easing.OutQuint } }
 
         HoverHandler { id: hoverHandler }
 
@@ -691,6 +720,7 @@ PlasmoidItem {
         GlassSurface {
             anchors.fill: parent
             visible: fullRoot.useGlass && fullRoot.activeVisible
+            containmentRef: Plasmoid.containment
             wallpaperPath: Plasmoid.configuration.wallpaperPath
             accentColor: root.resolvedAccentColor
             cornerRadius: Plasmoid.configuration.cornerRadius
@@ -702,8 +732,8 @@ PlasmoidItem {
             reducedEffects: Plasmoid.configuration.reducedEffects
             trackDragPosition: root.inEditMode
             lightNorm: Qt.point(
-                ptrTracker.containsMouse ? ptrTracker.mouseX / Math.max(1, width) : 0.35,
-                ptrTracker.containsMouse ? ptrTracker.mouseY / Math.max(1, height) : 0.25
+                ptrTracker.containsMouse ? ptrTracker.mouseX / Math.max(1, width) : 0.32,
+                ptrTracker.containsMouse ? ptrTracker.mouseY / Math.max(1, height) : 0.22
             )
         }
 
@@ -724,7 +754,7 @@ PlasmoidItem {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: fullRoot.useGlass ? 20 : 8
+            anchors.margins: fullRoot.useGlass ? 22 : 8
             spacing: 8
             visible: fullRoot.activeVisible && root.widgetVisible
 
@@ -747,13 +777,15 @@ PlasmoidItem {
                     PlasmaComponents.Label {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        font.weight: Font.Bold
+                        font.family: root.resolvedFontFamily
+                        font.weight: Font.DemiBold
                         text: root.trackTitle
                     }
                     PlasmaComponents.Label {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        opacity: 0.68
+                        opacity: 0.72
+                        font.family: root.resolvedFontFamily
                         font.pixelSize: 12
                         text: root.trackArtist
                             + (root.providerName.length > 0 ? " · " + root.providerName : "")
@@ -762,41 +794,108 @@ PlasmoidItem {
                 }
             }
 
-            // Synchronized lyrics viewport
+            // Synchronized lyrics viewport (silky Flickable + Column + soft top/bottom edge fade mask)
             Item {
+                id: lyricsViewport
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
 
-                ListView {
-                    id: lyricsList
+                Item {
+                    id: edgeFadeMask
+                    width: lyricsViewport.width
+                    height: lyricsViewport.height
+                    visible: false
+                    layer.enabled: !Plasmoid.configuration.reducedEffects
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            GradientStop { position: 0.00; color: "transparent" }
+                            GradientStop { position: 0.16; color: "#ffffff" }
+                            GradientStop { position: 0.84; color: "#ffffff" }
+                            GradientStop { position: 1.00; color: "transparent" }
+                        }
+                    }
+                }
+
+                Flickable {
+                    id: lyricsFlick
                     anchors.fill: parent
                     visible: root.hasLyrics
-                    model: root.lines
-                    spacing: 4
+                    contentWidth: width
+                    contentHeight: lyricsColumn.height
+                    boundsBehavior: Flickable.StopAtBounds
                     interactive: true
-                    highlightRangeMode: ListView.StrictlyEnforceRange
-                    preferredHighlightBegin: height * 0.34
-                    preferredHighlightEnd: height * 0.66
-                    highlightMoveDuration: Plasmoid.configuration.reducedMotion ? 0 : Plasmoid.configuration.scrollDurationMs
-                    currentIndex: root.activeLineIndex >= 0 ? root.activeLineIndex : 0
+                    clip: true
 
-                    delegate: LyricRow {
-                        width: lyricsList.width
-                        lineData: modelData
-                        positionMs: root.positionMs + Plasmoid.configuration.globalOffsetMs + root.trackOffsetMs
-                        isActive: index === root.activeLineIndex
-                        distanceFromActive: Math.abs(index - Math.max(0, root.activeLineIndex))
-                        wordHighlightEnabled: Plasmoid.configuration.wordHighlightEnabled
-                        showShadow: Plasmoid.configuration.showTextShadow
-                        fontFamily: Plasmoid.configuration.fontFamily
-                        fontSize: Plasmoid.configuration.fontSize
-                        fontWeight: Plasmoid.configuration.fontWeight
-                        textAlign: Plasmoid.configuration.textAlignment === 0 ? Text.AlignLeft
-                                 : Plasmoid.configuration.textAlignment === 2 ? Text.AlignRight
-                                 : Text.AlignHCenter
-                        reducedMotion: Plasmoid.configuration.reducedMotion
-                        onClicked: function(ms) { root.seekToMs(ms); }
+                    layer.enabled: root.hasLyrics && !Plasmoid.configuration.reducedEffects
+                    layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: edgeFadeMask
+                    }
+
+                    readonly property bool userScrolling: dragging || flicking
+                    property real targetScrollY: {
+                        var idx = root.activeLineIndex;
+                        if (idx < 0 || idx >= lyricsRepeater.count) return 0;
+                        var item = lyricsRepeater.itemAt(idx);
+                        if (!item) return 0;
+                        var desired = lyricsColumn.y + item.y + item.height * 0.5 - height * 0.46;
+                        var maxScroll = Math.max(0, contentHeight - height);
+                        return Math.max(0, Math.min(maxScroll, desired));
+                    }
+
+                    onTargetScrollYChanged: {
+                        if (!userScrolling) {
+                            if (Plasmoid.configuration.reducedMotion || scrollAnim.duration <= 0) {
+                                scrollAnim.stop();
+                                contentY = targetScrollY;
+                            } else {
+                                scrollAnim.to = targetScrollY;
+                                scrollAnim.restart();
+                            }
+                        }
+                    }
+
+                    NumberAnimation {
+                        id: scrollAnim
+                        target: lyricsFlick
+                        property: "contentY"
+                        duration: Math.max(120, Plasmoid.configuration.scrollDurationMs)
+                        easing.type: Easing.OutQuint
+                    }
+
+                    Column {
+                        id: lyricsColumn
+                        width: lyricsFlick.width
+                        topPadding: Math.max(24, lyricsFlick.height * 0.36)
+                        bottomPadding: Math.max(24, lyricsFlick.height * 0.36)
+                        spacing: 12
+
+                        Repeater {
+                            id: lyricsRepeater
+                            model: root.lines
+                            delegate: LyricRow {
+                                width: lyricsColumn.width
+                                lineData: modelData
+                                // Only push VSync positionMs updates to the active row!
+                                positionMs: index === root.activeLineIndex
+                                    ? (root.positionMs + Plasmoid.configuration.globalOffsetMs + root.trackOffsetMs)
+                                    : -1
+                                isActive: index === root.activeLineIndex
+                                distanceFromActive: Math.abs(index - Math.max(0, root.activeLineIndex))
+                                wordHighlightEnabled: Plasmoid.configuration.wordHighlightEnabled
+                                showShadow: Plasmoid.configuration.showTextShadow
+                                fontFamily: root.resolvedFontFamily
+                                fontSize: Plasmoid.configuration.fontSize
+                                fontWeight: Plasmoid.configuration.fontWeight
+                                textAlign: Plasmoid.configuration.textAlignment === 0 ? Text.AlignLeft
+                                         : Plasmoid.configuration.textAlignment === 2 ? Text.AlignRight
+                                         : Text.AlignHCenter
+                                reducedMotion: Plasmoid.configuration.reducedMotion
+                                onClicked: function(ms) { root.seekToMs(ms); }
+                            }
+                        }
                     }
                 }
 
