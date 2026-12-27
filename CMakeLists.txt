@@ -8,14 +8,14 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 include(GNUInstallDirs)
 include(CTest)
 
+set(QT_MAJOR_VERSION 6)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network DBus Qml Quick)
+find_package(Qt6 6.4 QUIET COMPONENTS Test ShaderTools)
 find_package(ECM QUIET NO_MODULE)
 if(ECM_FOUND)
     set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
     include(KDEInstallDirs6 OPTIONAL)
 endif()
-
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network DBus Qml Quick)
-find_package(Qt6 6.4 QUIET COMPONENTS Test ShaderTools)
 find_package(KF6Wallet QUIET)
 find_package(PkgConfig QUIET)
 
