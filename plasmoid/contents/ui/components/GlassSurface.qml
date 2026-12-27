@@ -537,10 +537,12 @@ Item {
         textureSize: Qt.size(Math.round(glass._widgetW), Math.round(glass._widgetH))
     }
 
-    // --- Optional half-res separable 13-tap Gaussian blur (Quality mode) ---
-    readonly property size _gaussHalfSize: Qt.size(
-        Math.max(1, Math.round(glass._widgetW / 2)),
-        Math.max(1, Math.round(glass._widgetH / 2)))
+    // --- Optional separable 13-tap Gaussian blur (1 = half-res balanced, 2 = full-res crisp) ---
+    readonly property bool _isGaussian: glass.blurAlgorithm === 1 || glass.blurAlgorithm === 2
+    readonly property bool _isFullResGauss: glass.blurAlgorithm === 2
+    readonly property size _gaussWorkSize: glass._isFullResGauss
+        ? Qt.size(Math.max(1, Math.round(glass._widgetW)), Math.max(1, Math.round(glass._widgetH)))
+        : Qt.size(Math.max(1, Math.round(glass._widgetW / 2)), Math.max(1, Math.round(glass._widgetH / 2)))
 
     ShaderEffect {
         id: gaussianDown
@@ -553,35 +555,35 @@ Item {
         id: gaussianDownTex; anchors.fill: parent; opacity: 0
         sourceItem: glass._blurActive && glass.blurAlgorithm === 1 ? gaussianDown : null
         live: glass._chainLive; hideSource: true; smooth: true
-        textureSize: glass._gaussHalfSize
+        textureSize: glass._gaussWorkSize
     }
     ShaderEffect {
         id: gaussianH
         anchors.fill: parent; visible: false
         fragmentShader: Qt.resolvedUrl("../shaders/blur_h.frag.qsb")
-        property variant source: gaussianDownTex
-        property real radiusPx: glass.blurRadius * 0.5
-        property vector2d sourceSizePx: Qt.vector2d(glass._gaussHalfSize.width, glass._gaussHalfSize.height)
+        property variant source: glass._isFullResGauss ? cropTex : gaussianDownTex
+        property real radiusPx: glass._isFullResGauss ? glass.blurRadius : (glass.blurRadius * 0.5)
+        property vector2d sourceSizePx: Qt.vector2d(glass._gaussWorkSize.width, glass._gaussWorkSize.height)
     }
     ShaderEffectSource {
         id: gaussianHTex; anchors.fill: parent; opacity: 0
-        sourceItem: glass._blurActive && glass.blurAlgorithm === 1 ? gaussianH : null
+        sourceItem: glass._blurActive && glass._isGaussian ? gaussianH : null
         live: glass._chainLive; hideSource: true; smooth: true
-        textureSize: glass._gaussHalfSize
+        textureSize: glass._gaussWorkSize
     }
     ShaderEffect {
         id: gaussianV
         anchors.fill: parent; visible: false
         fragmentShader: Qt.resolvedUrl("../shaders/blur_v.frag.qsb")
         property variant source: gaussianHTex
-        property real radiusPx: glass.blurRadius * 0.5
-        property vector2d sourceSizePx: Qt.vector2d(glass._gaussHalfSize.width, glass._gaussHalfSize.height)
+        property real radiusPx: glass._isFullResGauss ? glass.blurRadius : (glass.blurRadius * 0.5)
+        property vector2d sourceSizePx: Qt.vector2d(glass._gaussWorkSize.width, glass._gaussWorkSize.height)
     }
     ShaderEffectSource {
         id: gaussianVTex; anchors.fill: parent; opacity: 0
-        sourceItem: glass._blurActive && glass.blurAlgorithm === 1 ? gaussianV : null
+        sourceItem: glass._blurActive && glass._isGaussian ? gaussianV : null
         live: glass._chainLive; hideSource: true; smooth: true
-        textureSize: glass._gaussHalfSize
+        textureSize: glass._gaussWorkSize
     }
 
     // Soft floating elevation shadow behind the glass squircle.
@@ -599,7 +601,7 @@ Item {
         }
     }
 
-    // --- Final Snell-on-a-dome + chromatic dispersion + antipodal specular shader ---
+    // --- Final Snell-on-a-dome + chromatic dispersion + color adjust + specular shader ---
     ShaderEffect {
         id: glassShader
         anchors.fill: parent
@@ -607,7 +609,7 @@ Item {
         fragmentShader: Qt.resolvedUrl("../shaders/liquidglass.frag.qsb")
 
         property variant backdrop: glass._blurActive
-            ? (glass.blurAlgorithm === 1 ? gaussianVTex : up1Tex)
+            ? (glass._isGaussian ? gaussianVTex : up1Tex)
             : wallpaperTex
         property size size: Qt.size(glass._widgetW, glass._widgetH)
         property real radius: glass.cornerRadius
@@ -622,6 +624,9 @@ Item {
         property real mouseFade: glass._mouseFade
         property real specStrength: glass.specEnabled ? glass.specStrength : 0.0
         property vector4d overlayDarken: glass.overlayDarken
+        property real brightness: glass.brightness
+        property real saturation: glass.saturation
+        property real contrast: glass.contrast
         property vector2d uvOffset: glass._blurActive ? Qt.vector2d(0, 0) : glass._uvOff
         property vector2d uvScale: glass._blurActive ? Qt.vector2d(1, 1) : glass._uvSc
     }

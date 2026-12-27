@@ -178,9 +178,15 @@ PlasmoidItem {
                 spacing: 12
 
                 Image {
-                    width: fullRoot.layoutMode === 3 ? 46 : 36
-                    height: width
+                    readonly property int sz: fullRoot.layoutMode === 3 ? 46 : 36
+                    Layout.preferredWidth: sz
+                    Layout.preferredHeight: sz
+                    Layout.minimumWidth: sz
+                    Layout.maximumWidth: sz
+                    Layout.minimumHeight: sz
+                    Layout.maximumHeight: sz
                     source: ctrl.artUrl
+                    sourceSize: Qt.size(sz * 2, sz * 2)
                     fillMode: Image.PreserveAspectCrop
                     visible: ctrl.artUrl.length > 0
                 }

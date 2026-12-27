@@ -40,6 +40,9 @@ layout(std140, binding = 0) uniform buf {
     float mouseFade;         // 0..1 hover fade
     float specStrength;      // 0..1 intensity
     vec4  overlayDarken;     // rgb = target blend color, a = band height (0 = off)
+    float brightness;        // 0.4..1.6 (default 1.0)
+    float saturation;        // 0.0..2.0 (default 1.18)
+    float contrast;          // 0.5..1.6 (default 1.02)
 };
 
 layout(binding = 1) uniform sampler2D backdrop;
@@ -183,13 +186,10 @@ void main() {
     float tintAlpha = tint.a;
 
     if (!canRefract || depthPx >= refractThickness) {
-        // Interior: flat glass (pass-through + tint), no refraction.
+        // Interior: flat glass (pass-through + color adjust + tint).
         col = sampleBackdrop(uv);
-        col = mix(col, tintColor, tintAlpha);
     } else {
         // --- Edge band: Snell on a dome ---
-        // Clamp t so fragments in the outer feather band (d > 0) produce
-        // valid colors; the silhouette mask alpha-blends them out.
         float t = clamp(depthPx / refractThickness, 0.0, 1.0);
         float sinThetaI = (1.0 - t) * (1.0 - t);
         float thetaI = asin(clamp(sinThetaI, 0.0, 1.0));
@@ -207,10 +207,16 @@ void main() {
         col.r = sampleBackdrop(uv + displaceUV + chromaUV).r;
         col.g = sampleBackdrop(uv + displaceUV).g;
         col.b = sampleBackdrop(uv + displaceUV - chromaUV).b;
-
-        col = mix(col, tintColor, tintAlpha);
-
     }
+
+    // Color adjustments (brightness, vibrancy/saturation, contrast)
+    col *= brightness;
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(vec3(luma), col, saturation);
+    col = (col - vec3(0.5)) * contrast + vec3(0.5);
+    col = clamp(col, 0.0, 1.0);
+
+    col = mix(col, tintColor, tintAlpha);
 
     // Overlay darken: bottom gradient blending toward a target color (lyrics mode)
     if (overlayDarken.a > 0.0) {

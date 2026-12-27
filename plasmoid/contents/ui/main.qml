@@ -82,13 +82,31 @@ PlasmoidItem {
     readonly property color resolvedAccentColor: {
         var mode = Plasmoid.configuration.colorSchemeMode;
         if (mode === 1) return "#ffffff";
-        if (mode === 2) return "#cbd5e1";
-        if (mode === 3) {
+        if (mode === 2) return "#d8dee9";
+        if (mode === 3) return "#f5b971";
+        if (mode === 4) return "#7dd3fc";
+        if (mode === 5) return "#1e293b";
+        if (mode === 6) {
             var c = String(Plasmoid.configuration.customAccentColor || "").trim();
             return c.length > 0 ? c : "#5cd6d0";
         }
         return Kirigami.Theme.highlightColor;
     }
+
+    readonly property color resolvedTextColor: {
+        var mode = Plasmoid.configuration.colorSchemeMode;
+        if (mode === 3) return "#fff7ed";
+        if (mode === 4) return "#f0f9ff";
+        if (mode === 5) return "#f8fafc";
+        if (mode === 6) {
+            var t = String(Plasmoid.configuration.customTextColor || "").trim();
+            return t.length > 0 ? t : "#ffffff";
+        }
+        return "#ffffff";
+    }
+
+    readonly property real resolvedInactiveOpacity: Math.max(0.15, Math.min(0.90, Plasmoid.configuration.inactiveOpacityPct / 100.0))
+    readonly property color resolvedDimColor: Qt.rgba(root.resolvedTextColor.r, root.resolvedTextColor.g, root.resolvedTextColor.b, 0.36)
 
     readonly property bool hasFallbackDisplay: {
         var nb = Plasmoid.configuration.hideBehaviorNoLyrics;
@@ -197,28 +215,47 @@ PlasmoidItem {
         return id + "|" + de;
     }
 
-    readonly property string autoFontFamily: {
-        var preferred = ["SF Pro Display", "Inter Display", "Inter", "Plus Jakarta Sans", "Manrope", "DM Sans", "Geist", "Cantarell", "Noto Sans"];
-        var installed = {};
+    readonly property var _installedFontsMap: {
+        var map = {};
         try {
             var list = Qt.fontFamilies();
-            for (var i = 0; i < list.length; ++i) installed[String(list[i]).toLowerCase()] = String(list[i]);
-            for (var j = 0; j < preferred.length; ++j) {
-                var hit = installed[preferred[j].toLowerCase()];
-                if (hit) return hit;
-            }
+            for (var i = 0; i < list.length; ++i) map[String(list[i]).toLowerCase()] = String(list[i]);
         } catch (e) {}
+        return map;
+    }
+
+    function pickInstalledFont(candidates) {
+        for (var i = 0; i < candidates.length; ++i) {
+            var hit = root._installedFontsMap[candidates[i].toLowerCase()];
+            if (hit) return hit;
+        }
         return "";
     }
 
-    readonly property string resolvedFontFamily: {
-        var custom = String(Plasmoid.configuration.fontFamily || "").trim();
-        return custom.length > 0 ? custom : root.autoFontFamily;
+    readonly property string autoFontFamily: {
+        var style = Plasmoid.configuration.fontStyleMode;
+        if (style === 1) return root.pickInstalledFont(["SF Pro Rounded", "Nunito", "Quicksand", "Comfortaa", "Varela Round", "M PLUS Rounded 1c", "Noto Sans"]);
+        if (style === 2) return root.pickInstalledFont(["New York", "Instrument Serif", "Newsreader", "Playfair Display", "Lora", "Source Serif 4", "Noto Serif"]);
+        if (style === 3) return "";
+        return root.pickInstalledFont(["SF Pro Display", "Inter Display", "Inter", "Plus Jakarta Sans", "Manrope", "DM Sans", "Outfit", "Geist", "Cantarell", "Noto Sans"]);
     }
+
+    readonly property string resolvedFontFamily: {
+        if (Plasmoid.configuration.fontStyleMode === 4) {
+            var custom = String(Plasmoid.configuration.fontFamily || "").trim();
+            if (custom.length > 0) return custom;
+        }
+        return root.autoFontFamily;
+    }
+
+    readonly property string devanagariFont: root.pickInstalledFont(["Noto Sans Devanagari", "Kohinoor Devanagari", "Mukta", "Hind", "Tiro Devanagari Hindi", "Lohit Devanagari", "FreeSans"])
+    readonly property string gurmukhiFont: root.pickInstalledFont(["Noto Sans Gurmukhi", "Mukta Mahee", "Baloo Paaji 2", "Lohit Gurmukhi", "FreeSans"])
+    readonly property string urduFont: root.pickInstalledFont(["Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", "Vazirmatn", "Amiri", "DejaVu Sans"])
 
     function playerInfoFor(p) {
         var t = String(p.track || "").trim();
-        var a = String(p.artist || "").trim();
+        var rawArtist = p.artist;
+        var a = Array.isArray(rawArtist) ? rawArtist.join(", ").trim() : String(rawArtist || "").trim();
         if (!a && t.length > 0) {
             var split = Matcher.splitTitleArtist(t);
             if (split.artist) {
@@ -390,6 +427,7 @@ PlasmoidItem {
                 pauseHideTimer.stop();
                 root.dimmed = false;
                 root.pauseExpired = false;
+                postChangeResyncTimer.restart();
             } else if (nowPaused) {
                 root.dimmed = true;
                 root.pauseExpired = false;
@@ -408,10 +446,12 @@ PlasmoidItem {
             root.trackKey = newKey;
             root.tempHiddenKey = "";
             root.clearLyrics();
-            root.resyncClockFromPlayer();
+            root.positionMs = 0;
+            root.resyncClockFromPlayer(true);
+            postChangeResyncTimer.restart();
             root.evaluateTrack(false);
         } else if (forceClockResync) {
-            root.resyncClockFromPlayer();
+            root.resyncClockFromPlayer(true);
         }
     }
 
@@ -546,17 +586,41 @@ PlasmoidItem {
         root.updateActiveLine();
     }
 
-    function resyncClockFromPlayer() {
+    function formatTimeMs(ms) {
+        var totalSec = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+        var m = Math.floor(totalSec / 60);
+        var s = totalSec % 60;
+        return m + ":" + (s < 10 ? "0" : "") + s;
+    }
+
+    function resyncClockFromPlayer(forceSnap) {
         var p = root.activePlayer;
         if (!p) return;
         var posMs = Number(p.position || 0) / 1000.0;
         var rate = Number(p.rate || 1.0);
         if (!(rate > 0)) rate = 1.0;
-        root.anchorPosMs = Math.max(0, posMs);
-        root.anchorWallMs = Date.now();
-        root.anchorRate = rate;
-        root.positionMs = root.anchorPosMs;
-        root.lastTickWallMs = root.anchorWallMs;
+        var now = Date.now();
+
+        // Guard against transient cached 0 ms glitches mid-track while playing.
+        if (!forceSnap && root.playing && posMs <= 50 && root.positionMs > 3000) {
+            return;
+        }
+
+        var delta = posMs - root.positionMs;
+        if (forceSnap || !root.playing || Math.abs(delta) >= 450 || root.positionMs === 0) {
+            root.anchorPosMs = Math.max(0, posMs);
+            root.anchorWallMs = now;
+            root.anchorRate = rate;
+            root.positionMs = root.anchorPosMs;
+        } else if (Math.abs(delta) >= 40) {
+            // Soft monotonic blend for small MPRIS jitter (never jumps visibly backwards!)
+            var blended = delta < 0 ? (root.positionMs + delta * 0.25) : (root.positionMs + delta * 0.60);
+            root.anchorPosMs = Math.max(0, blended);
+            root.anchorWallMs = now;
+            root.anchorRate = rate;
+            root.positionMs = root.anchorPosMs;
+        }
+        root.lastTickWallMs = now;
         root.updateActiveLine();
     }
 
@@ -585,8 +649,21 @@ PlasmoidItem {
                 root.anchorWallMs = Date.now();
                 root.positionMs = targetMs;
                 root.updateActiveLine();
+                postChangeResyncTimer.restart();
             }
         } catch (e) {}
+    }
+
+    // Settle timer: browsers/Spotify often update MPRIS Position ~100-150 ms after seek/start/resume
+    Timer {
+        id: postChangeResyncTimer
+        interval: 160
+        repeat: false
+        onTriggered: {
+            if (root.activePlayer && typeof root.activePlayer.updatePosition === "function") {
+                try { root.activePlayer.updatePosition(); } catch (e) {}
+            }
+        }
     }
 
     // Delayed metadata grace timer (1200 ms)
@@ -694,13 +771,17 @@ PlasmoidItem {
     // Desktop & Panel-popup full representation
     fullRepresentation: Item {
         id: fullRoot
-        implicitWidth: Plasmoid.configuration.layoutMode === 2 ? 480 : 620
-        implicitHeight: Plasmoid.configuration.layoutMode === 2 ? 96
-                      : Plasmoid.configuration.layoutMode === 3 ? 400 : 260
-
-        readonly property int layoutMode: Plasmoid.configuration.layoutMode
-        readonly property bool useGlass: layoutMode === 1 || layoutMode === 3
+        readonly property int layoutMode: Plasmoid.configuration.layoutMode // 0=Floating, 1=LiquidGlass, 2=Compact, 3=Expanded
+        readonly property bool isCompact: layoutMode === 2
+        readonly property bool isExpanded: layoutMode === 3
+        readonly property bool useGlass: layoutMode === 1 || layoutMode === 3 || (isCompact && Plasmoid.configuration.compactUseGlass)
         readonly property bool activeVisible: root.widgetVisible || root.inEditMode
+        readonly property int artSize: isExpanded ? 68 : 42
+
+        implicitWidth: isCompact ? 540 : (isExpanded ? 680 : 620)
+        implicitHeight: isCompact ? (Plasmoid.configuration.compactShowNextLine ? 104 : 74)
+                      : isExpanded ? 470 : 270
+        clip: true
 
         opacity: !activeVisible ? 0.0 : (root.dimmed ? 0.56 : 1.0)
         scale: activeVisible ? 1.0 : 0.96
@@ -716,9 +797,9 @@ PlasmoidItem {
             containmentRef: Plasmoid.containment
             wallpaperPath: Plasmoid.configuration.wallpaperPath
             accentColor: root.resolvedAccentColor
-            cornerRadius: Plasmoid.configuration.cornerRadius
+            cornerRadius: fullRoot.isCompact ? Math.min(Plasmoid.configuration.cornerRadius, height * 0.42) : Plasmoid.configuration.cornerRadius
             roundness: Plasmoid.configuration.roundnessX10 / 10.0
-            bevelWidth: Plasmoid.configuration.bevelWidth
+            bevelWidth: fullRoot.isCompact ? Math.min(24, Plasmoid.configuration.bevelWidth) : Plasmoid.configuration.bevelWidth
             refractIOR: Plasmoid.configuration.refractIORx100 / 100.0
             refractScale: Plasmoid.configuration.refractionStrength
             chromaStrength: Math.min(1.0, Plasmoid.configuration.dispersionStrength > 1.0 ? Plasmoid.configuration.dispersionStrength / 10.0 : Plasmoid.configuration.dispersionStrength)
@@ -727,6 +808,9 @@ PlasmoidItem {
             specStrength: Plasmoid.configuration.specStrengthPct / 100.0
             realtimeRefraction: Plasmoid.configuration.realtimeRefraction
             tintOpacity: Plasmoid.configuration.glassTintOpacity
+            brightness: Plasmoid.configuration.glassBrightnessPct / 100.0
+            saturation: Plasmoid.configuration.glassSaturationPct / 100.0
+            contrast: Plasmoid.configuration.glassContrastPct / 100.0
             reducedEffects: Plasmoid.configuration.reducedEffects
             trackDragPosition: root.inEditMode
         }
@@ -746,41 +830,159 @@ PlasmoidItem {
             }
         }
 
+        // === COMPACT LAYOUT (layoutMode === 2): true sleek 1-line (+ optional upcoming 2nd line) bar ===
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 20
+            anchors.rightMargin: 20
+            anchors.topMargin: 10
+            anchors.bottomMargin: 10
+            spacing: 14
+            visible: fullRoot.isCompact && fullRoot.activeVisible && root.widgetVisible
+
+            Rectangle {
+                Layout.preferredWidth: 4
+                Layout.minimumWidth: 4
+                Layout.maximumWidth: 4
+                Layout.fillHeight: true
+                Layout.topMargin: 6
+                Layout.bottomMargin: 6
+                radius: 2
+                color: root.resolvedAccentColor
+                opacity: root.playing ? 0.92 : 0.45
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 2
+
+                LyricRow {
+                    Layout.fillWidth: true
+                    visible: root.hasLyrics && root.activeLineIndex >= 0 && root.activeLineIndex < root.lines.length
+                    lineData: (root.activeLineIndex >= 0 && root.activeLineIndex < root.lines.length) ? root.lines[root.activeLineIndex] : ({})
+                    positionMs: root.positionMs + Plasmoid.configuration.globalOffsetMs + root.trackOffsetMs
+                    isActive: true
+                    distanceFromActive: 0
+                    wordHighlightEnabled: Plasmoid.configuration.wordHighlightEnabled
+                    showShadow: Plasmoid.configuration.showTextShadow
+                    fontFamily: root.resolvedFontFamily
+                    devanagariFont: root.devanagariFont
+                    gurmukhiFont: root.gurmukhiFont
+                    urduFont: root.urduFont
+                    textColor: root.resolvedTextColor
+                    dimColor: root.resolvedDimColor
+                    inactiveOpacity: root.resolvedInactiveOpacity
+                    fontSize: Math.max(16, Math.min(28, Plasmoid.configuration.fontSize - 4))
+                    fontWeight: Plasmoid.configuration.fontWeight
+                    textAlign: Plasmoid.configuration.textAlignment === 0 ? Text.AlignLeft
+                             : Plasmoid.configuration.textAlignment === 2 ? Text.AlignRight
+                             : Text.AlignHCenter
+                    reducedMotion: Plasmoid.configuration.reducedMotion
+                    onClicked: function(ms) { root.seekToMs(ms); }
+                }
+
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    visible: Plasmoid.configuration.compactShowNextLine && root.hasLyrics
+                          && (root.activeLineIndex + 1) >= 0 && (root.activeLineIndex + 1) < root.lines.length
+                    elide: Text.ElideRight
+                    horizontalAlignment: Plasmoid.configuration.textAlignment === 0 ? Text.AlignLeft
+                                       : Plasmoid.configuration.textAlignment === 2 ? Text.AlignRight
+                                       : Text.AlignHCenter
+                    opacity: root.resolvedInactiveOpacity * 0.85
+                    color: root.resolvedTextColor
+                    font.family: root.resolvedFontFamily
+                    font.pixelSize: Math.max(12, Math.min(18, Plasmoid.configuration.fontSize - 13))
+                    text: ((root.activeLineIndex + 1) >= 0 && (root.activeLineIndex + 1) < root.lines.length)
+                          ? root.lines[root.activeLineIndex + 1].text : ""
+                }
+
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    visible: !root.hasLyrics && !root.showLoader
+                    elide: Text.ElideRight
+                    color: root.resolvedTextColor
+                    font.family: root.resolvedFontFamily
+                    font.weight: Font.DemiBold
+                    text: root.trackTitle + (root.trackArtist ? (" · " + root.trackArtist) : "")
+                }
+
+                WaveLoader {
+                    Layout.alignment: Qt.AlignHCenter
+                    active: root.showLoader && Plasmoid.configuration.showLoadingAnimation
+                    accentColor: root.resolvedAccentColor
+                }
+            }
+        }
+
+        // === FLOATING (0), LIQUID GLASS (1), and EXPANDED (3) LAYOUTS ===
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: fullRoot.useGlass ? 22 : 8
-            spacing: 8
-            visible: fullRoot.activeVisible && root.widgetVisible
+            anchors.margins: fullRoot.isExpanded ? 26 : (fullRoot.useGlass ? 22 : 10)
+            spacing: fullRoot.isExpanded ? 14 : 10
+            visible: !fullRoot.isCompact && fullRoot.activeVisible && root.widgetVisible
 
-            // Optional local artwork & track metadata header
+            // Track header with STRICTLY BOUNDED, rounded album artwork (fixes giant Starboy overflow!)
             RowLayout {
                 Layout.fillWidth: true
-                visible: (fullRoot.useGlass && Plasmoid.configuration.showArtwork) || root.hasFallbackDisplay
-                spacing: 12
+                visible: ((fullRoot.layoutMode === 1 || fullRoot.isExpanded) && Plasmoid.configuration.showArtwork) || root.hasFallbackDisplay
+                spacing: fullRoot.isExpanded ? 16 : 12
 
-                Image {
-                    width: fullRoot.layoutMode === 3 ? 46 : 36
-                    height: width
-                    source: root.localArtUrl
-                    fillMode: Image.PreserveAspectCrop
+                Item {
+                    id: artBox
                     visible: root.localArtUrl.length > 0 && Plasmoid.configuration.showArtwork
+                    Layout.preferredWidth: fullRoot.artSize
+                    Layout.preferredHeight: fullRoot.artSize
+                    Layout.minimumWidth: fullRoot.artSize
+                    Layout.maximumWidth: fullRoot.artSize
+                    Layout.minimumHeight: fullRoot.artSize
+                    Layout.maximumHeight: fullRoot.artSize
+                    clip: true
+
+                    Rectangle {
+                        id: artMask
+                        anchors.fill: parent
+                        radius: fullRoot.isExpanded ? 14 : 10
+                        color: "#ffffff"
+                        visible: false
+                        layer.enabled: true
+                    }
+
+                    Image {
+                        anchors.fill: parent
+                        source: root.localArtUrl
+                        sourceSize: Qt.size(fullRoot.artSize * 2, fullRoot.artSize * 2)
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        cache: true
+                        layer.enabled: !Plasmoid.configuration.reducedEffects
+                        layer.effect: MultiEffect {
+                            maskEnabled: true
+                            maskSource: artMask
+                        }
+                    }
                 }
+
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 1
+                    spacing: 2
                     PlasmaComponents.Label {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
+                        color: root.resolvedTextColor
                         font.family: root.resolvedFontFamily
-                        font.weight: Font.DemiBold
+                        font.pixelSize: fullRoot.isExpanded ? 18 : 14
+                        font.weight: Font.Bold
                         text: root.trackTitle
                     }
                     PlasmaComponents.Label {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
                         opacity: 0.72
+                        color: root.resolvedTextColor
                         font.family: root.resolvedFontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: fullRoot.isExpanded ? 13 : 12
                         text: root.trackArtist
                             + (root.providerName.length > 0 ? " · " + root.providerName : "")
                             + (root.hasFallbackDisplay && Plasmoid.configuration.hideBehaviorNoLyrics === 3 ? " · ♪" : "")
@@ -834,7 +1036,8 @@ PlasmoidItem {
                         if (idx < 0 || idx >= lyricsRepeater.count) return 0;
                         var item = lyricsRepeater.itemAt(idx);
                         if (!item) return 0;
-                        var desired = lyricsColumn.y + item.y + item.height * 0.5 - height * 0.46;
+                        var focusRatio = fullRoot.isExpanded ? 0.42 : 0.46;
+                        var desired = lyricsColumn.y + item.y + item.height * 0.5 - height * focusRatio;
                         var maxScroll = Math.max(0, contentHeight - height);
                         return Math.max(0, Math.min(maxScroll, desired));
                     }
@@ -864,7 +1067,7 @@ PlasmoidItem {
                         width: lyricsFlick.width
                         topPadding: Math.max(24, lyricsFlick.height * 0.36)
                         bottomPadding: Math.max(24, lyricsFlick.height * 0.36)
-                        spacing: 12
+                        spacing: fullRoot.isExpanded ? 16 : 12
 
                         Repeater {
                             id: lyricsRepeater
@@ -872,7 +1075,6 @@ PlasmoidItem {
                             delegate: LyricRow {
                                 width: lyricsColumn.width
                                 lineData: modelData
-                                // Only push VSync positionMs updates to the active row!
                                 positionMs: index === root.activeLineIndex
                                     ? (root.positionMs + Plasmoid.configuration.globalOffsetMs + root.trackOffsetMs)
                                     : -1
@@ -881,6 +1083,12 @@ PlasmoidItem {
                                 wordHighlightEnabled: Plasmoid.configuration.wordHighlightEnabled
                                 showShadow: Plasmoid.configuration.showTextShadow
                                 fontFamily: root.resolvedFontFamily
+                                devanagariFont: root.devanagariFont
+                                gurmukhiFont: root.gurmukhiFont
+                                urduFont: root.urduFont
+                                textColor: root.resolvedTextColor
+                                dimColor: root.resolvedDimColor
+                                inactiveOpacity: root.resolvedInactiveOpacity
                                 fontSize: Plasmoid.configuration.fontSize
                                 fontWeight: Plasmoid.configuration.fontWeight
                                 textAlign: Plasmoid.configuration.textAlignment === 0 ? Text.AlignLeft
@@ -900,7 +1108,66 @@ PlasmoidItem {
                 }
             }
 
-            // Minimal hover-revealed transport & offset controls
+            // === EXPANDED LAYOUT: live interactive progress bar & timestamps ===
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: fullRoot.isExpanded && root.durationSec > 0
+                spacing: 4
+
+                Item {
+                    id: progressBar
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 14
+                    readonly property real ratio: root.durationSec > 0
+                        ? Math.max(0, Math.min(1, (root.positionMs / 1000.0) / root.durationSec))
+                        : 0
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
+                        height: 4
+                        radius: 2
+                        color: Qt.rgba(root.resolvedTextColor.r, root.resolvedTextColor.g, root.resolvedTextColor.b, 0.22)
+                    }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width * progressBar.ratio
+                        height: 4
+                        radius: 2
+                        color: root.resolvedTextColor
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: root.canSeek && root.durationSec > 0
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: function(mouse) {
+                            var frac = Math.max(0, Math.min(1, mouse.x / Math.max(1, width)));
+                            root.seekToMs(frac * root.durationSec * 1000.0);
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    PlasmaComponents.Label {
+                        font.family: root.resolvedFontFamily
+                        font.pixelSize: 11
+                        opacity: 0.70
+                        color: root.resolvedTextColor
+                        text: root.formatTimeMs(root.positionMs)
+                    }
+                    Item { Layout.fillWidth: true }
+                    PlasmaComponents.Label {
+                        font.family: root.resolvedFontFamily
+                        font.pixelSize: 11
+                        opacity: 0.70
+                        color: root.resolvedTextColor
+                        text: root.formatTimeMs(root.durationSec * 1000.0)
+                    }
+                }
+            }
+
+            // Minimal hover-revealed transport & offset controls (always visible in Expanded mode)
             HoverControls {
                 Layout.fillWidth: true
                 playing: root.playing
@@ -908,8 +1175,8 @@ PlasmoidItem {
                 canPlayPause: root.canPlayPause
                 canGoNext: root.canGoNext
                 trackOffsetMs: root.trackOffsetMs
-                visible: Plasmoid.configuration.showControlsOnHover
-                opacity: (hoverHandler.hovered || fullRoot.layoutMode === 3) ? 1.0 : 0.0
+                visible: fullRoot.isExpanded || Plasmoid.configuration.showControlsOnHover
+                opacity: (hoverHandler.hovered || fullRoot.isExpanded) ? 1.0 : 0.0
                 Behavior on opacity { enabled: !Plasmoid.configuration.reducedMotion; NumberAnimation { duration: 220 } }
                 onPreviousClicked: if (root.activePlayer && typeof root.activePlayer.Previous === "function") { try { root.activePlayer.Previous(); } catch (e) {} }
                 onPlayPauseClicked: if (root.activePlayer && typeof root.activePlayer.PlayPause === "function") { try { root.activePlayer.PlayPause(); } catch (e) {} }

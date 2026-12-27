@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SurajHelloWorld
-// Crisp, HarfBuzz-safe, Apple-Music-grade synchronized lyric row.
-//   - Soft diffused shadow (replaces ugly pixelated Text.Raised)
-//   - Qt distance-field rendering (PreferNoHinting) for silky scaled animations
-//   - Per-script typography (Latin tight tracking, Devanagari/Gurmukhi tall lineHeight,
-//     Urdu/Arabic Nastaliq lineHeight + RTL bidi direction)
-//   - Pixel-accurate contentWidth-aligned karaoke sweep weighted by word character span
+// High-craft, HarfBuzz-safe synchronized lyric row.
+//   - Text.NativeRendering + native script font families for Hindi (Devanagari),
+//     Punjabi (Gurmukhi), Urdu (Nastaliq/Naskh), Bengali, Tamil, Telugu, etc.
+//     (fixes clipped matras, broken conjuncts & jumbled SDF glyphs!)
+//   - Distance-field QtRendering + PreferNoHinting for crisp animated Latin scaling
+//   - Soft diffused shadow (zero pixelated Text.Raised)
+//   - Pixel-accurate contentWidth-aligned karaoke sweep weighted by character span
 import QtQuick
 
 Item {
@@ -17,11 +18,15 @@ Item {
     property bool wordHighlightEnabled: true
     property bool showShadow: true
     property string fontFamily: ""
+    property string devanagariFont: ""
+    property string gurmukhiFont: ""
+    property string urduFont: ""
     property int fontSize: 30
     property int fontWeight: Font.DemiBold
     property int textAlign: Text.AlignHCenter
     property color textColor: "#ffffff"
     property color dimColor: Qt.rgba(1.0, 1.0, 1.0, 0.36)
+    property real inactiveOpacity: 0.48
     property bool reducedMotion: false
 
     signal clicked(var startMs)
@@ -40,14 +45,28 @@ Item {
     readonly property bool hasWords: Array.isArray(lineData.words) && lineData.words.length > 0
     readonly property bool isWrapped: baseText.lineCount > 1
 
-    // Add a subtle RTL mark when displaying RTL text so mixed punctuation stays on the correct side.
+    // Pick a dedicated native font for Indic/Urdu scripts so HarfBuzz never picks a broken fallback.
+    readonly property string effectiveFontFamily: {
+        if (root.script === "devanagari" && root.devanagariFont.length > 0) return root.devanagariFont;
+        if (root.script === "gurmukhi" && root.gurmukhiFont.length > 0) return root.gurmukhiFont;
+        if (root.script === "urdu" && root.urduFont.length > 0) return root.urduFont;
+        return root.fontFamily;
+    }
+
+    // NativeRendering uses HarfBuzz/FreeType directly — crucial for crisp, un-jumbled Hindi/Urdu/Indic shaping!
+    readonly property int effectiveRenderType: root.isComplexScript ? Text.NativeRendering : Text.QtRendering
+    readonly property int effectiveHinting: root.isComplexScript ? Font.PreferDefaultHinting : Font.PreferNoHinting
+    readonly property int effectiveWeight: root.isComplexScript
+        ? (root.isActive ? Font.DemiBold : Font.Normal)
+        : (root.isActive ? root.fontWeight : Font.Medium)
+
     readonly property string displayText: root.isRtl && root.rawText.length > 0
         ? ("\u200F" + root.rawText)
         : root.rawText
 
     readonly property real scriptLineHeight: {
-        if (root.script === "urdu") return 1.62;
-        if (root.script === "devanagari" || root.script === "gurmukhi" || root.script === "indic") return 1.38;
+        if (root.script === "urdu") return 1.72;
+        if (root.script === "devanagari" || root.script === "gurmukhi" || root.script === "indic") return 1.44;
         return 1.18;
     }
 
@@ -95,9 +114,7 @@ Item {
         var cursor = 0;
         for (var i = 0; i < words.length; ++i) {
             var w = words[i];
-            if (w.startChar > cursor) {
-                out += escapeHtml(txt.substring(cursor, w.startChar));
-            }
+            if (w.startChar > cursor) out += escapeHtml(txt.substring(cursor, w.startChar));
             var frac = Number(steps[i] || 0) / 10.0;
             var alpha = 0.36 + 0.64 * frac;
             var seg = txt.substring(w.startChar, w.endChar);
@@ -117,9 +134,7 @@ Item {
         if (positionMs >= last.endMs) return 1.0;
         for (var i = 0; i < words.length; ++i) {
             var w = words[i];
-            if (positionMs < w.beginMs) {
-                return Math.max(0, Math.min(1, w.startChar / totalChars));
-            }
+            if (positionMs < w.beginMs) return Math.max(0, Math.min(1, w.startChar / totalChars));
             if (positionMs <= w.endMs) {
                 var frac = (positionMs - w.beginMs) / Math.max(1, w.endMs - w.beginMs);
                 var charPos = w.startChar + frac * Math.max(1, w.endChar - w.startChar);
@@ -129,7 +144,6 @@ Item {
         return 1.0;
     }
 
-    // Exact rendered horizontal pixel span of the text inside baseText (fixes centered blank-space sweep!)
     readonly property real renderedWidth: Math.min(baseText.width, Math.max(1, baseText.contentWidth))
     readonly property real renderedLeft: {
         if (root.textAlign === Text.AlignLeft) return baseText.x;
@@ -137,19 +151,22 @@ Item {
         return baseText.x + (baseText.width - root.renderedWidth) * 0.5;
     }
 
-    readonly property bool useClipSweep: root.isActive && root.hasWords && root.wordHighlightEnabled && !root.isWrapped
+    // Use crisp full-line cross-fade for complex Indic/RTL scripts if clip-sweeping would slice mid-matra;
+    // keep silky clip sweep for Latin single-line word-synced tracks (and RTL/Indic when single-line word-synced).
+    readonly property bool useClipSweep: root.isActive && root.hasWords && root.wordHighlightEnabled && !root.isWrapped && !root.isComplexScript
     readonly property bool useWrappedMarkup: root.wrappedKey.length > 0
 
     implicitWidth: parent ? parent.width : 500
     implicitHeight: Math.max(baseText.implicitHeight + 14, root.fontSize * root.scriptLineHeight + 12)
 
-    opacity: isActive ? 1.0 : (distanceFromActive === 1 ? 0.50 : (distanceFromActive === 2 ? 0.28 : 0.14))
-    scale: isActive ? 1.0 : (distanceFromActive === 1 ? 0.94 : 0.90)
+    opacity: isActive ? 1.0 : (distanceFromActive === 1 ? root.inactiveOpacity : (distanceFromActive === 2 ? root.inactiveOpacity * 0.58 : root.inactiveOpacity * 0.30))
+    // Avoid fractional scale on NativeRendering complex scripts so FreeType/HarfBuzz stays razor-sharp!
+    scale: (isActive || root.isComplexScript) ? 1.0 : (distanceFromActive === 1 ? 0.94 : 0.90)
     transformOrigin: textAlign === Text.AlignLeft ? Item.Left
                     : textAlign === Text.AlignRight ? Item.Right : Item.Center
 
-    Behavior on opacity { enabled: !root.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutQuint } }
-    Behavior on scale { enabled: !root.reducedMotion; NumberAnimation { duration: 460; easing.type: Easing.OutQuint } }
+    Behavior on opacity { enabled: !root.reducedMotion; NumberAnimation { duration: 400; easing.type: Easing.OutQuint } }
+    Behavior on scale { enabled: !root.reducedMotion; NumberAnimation { duration: 440; easing.type: Easing.OutQuint } }
 
     // Soft diffused drop shadow layer (clean, never pixelated like Text.Raised).
     Text {
@@ -163,12 +180,12 @@ Item {
         wrapMode: Text.WordWrap
         horizontalAlignment: root.textAlign
         lineHeight: root.scriptLineHeight
-        color: Qt.rgba(0, 0, 0, root.isActive ? 0.34 : 0.20)
+        color: Qt.rgba(0, 0, 0, root.isActive ? 0.38 : 0.22)
         font: baseText.font
-        renderType: Text.QtRendering
+        renderType: root.effectiveRenderType
     }
 
-    // Base text (PlainText by default — preserves HarfBuzz shaping for Devanagari, Gurmukhi & Urdu).
+    // Base text (PlainText preserves HarfBuzz shaping for Devanagari, Gurmukhi & Urdu).
     Text {
         id: baseText
         anchors {
@@ -184,24 +201,22 @@ Item {
         horizontalAlignment: root.textAlign
         lineHeight: root.scriptLineHeight
         color: (root.isActive && !root.useClipSweep && !root.useWrappedMarkup) ? root.textColor : root.dimColor
-        font.family: root.fontFamily
+        font.family: root.effectiveFontFamily
         font.pixelSize: root.fontSize
-        font.weight: root.isActive ? root.fontWeight : Font.Medium
+        font.weight: root.effectiveWeight
         font.letterSpacing: root.scriptTracking
-        font.hintingPreference: Font.PreferNoHinting
-        renderType: Text.QtRendering
-        Behavior on color { enabled: !root.reducedMotion; ColorAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        font.hintingPreference: root.effectiveHinting
+        renderType: root.effectiveRenderType
+        Behavior on color { enabled: !root.reducedMotion; ColorAnimation { duration: 260; easing.type: Easing.OutCubic } }
     }
 
-    // Pixel-accurate progressive dual-layer clipped sweep for single-line word-synced lyrics (LTR & RTL).
+    // Pixel-accurate progressive dual-layer clipped sweep for single-line Latin word-synced lyrics.
     Item {
         id: sweepClip
         visible: root.useClipSweep
         clip: true
         anchors { top: baseText.top; bottom: baseText.bottom }
-        x: root.isRtl
-            ? (root.renderedLeft + root.renderedWidth * (1.0 - root.lineProgress))
-            : root.renderedLeft
+        x: root.renderedLeft
         width: Math.max(0, root.renderedWidth * root.lineProgress)
 
         Text {
@@ -215,7 +230,7 @@ Item {
             lineHeight: root.scriptLineHeight
             color: root.textColor
             font: baseText.font
-            renderType: Text.QtRendering
+            renderType: root.effectiveRenderType
         }
     }
 

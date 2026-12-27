@@ -14,16 +14,21 @@
   </group>
   <group name="Appearance">
     <entry name="layoutMode" type="Int"><default>0</default></entry>
+    <entry name="fontStyleMode" type="Int"><default>0</default></entry>
     <entry name="fontFamily" type="String"><default></default></entry>
     <entry name="fontSize" type="Int"><default>30</default></entry>
     <entry name="fontWeight" type="Int"><default>600</default></entry>
     <entry name="textAlignment" type="Int"><default>1</default></entry>
     <entry name="visibleLines" type="Int"><default>3</default></entry>
+    <entry name="compactShowNextLine" type="Bool"><default>true</default></entry>
+    <entry name="compactUseGlass" type="Bool"><default>true</default></entry>
     <entry name="showTextShadow" type="Bool"><default>true</default></entry>
     <entry name="showArtwork" type="Bool"><default>true</default></entry>
     <entry name="showControlsOnHover" type="Bool"><default>true</default></entry>
     <entry name="colorSchemeMode" type="Int"><default>0</default></entry>
     <entry name="customAccentColor" type="String"><default>#5cd6d0</default></entry>
+    <entry name="customTextColor" type="String"><default>#ffffff</default></entry>
+    <entry name="inactiveOpacityPct" type="Int"><default>48</default></entry>
     <entry name="wallpaperPath" type="String"><default></default></entry>
     <entry name="glassIntensity" type="Double"><default>0.75</default></entry>
     <entry name="refractionStrength" type="Double"><default>65.0</default></entry>
@@ -36,6 +41,9 @@
     <entry name="specStrengthPct" type="Int"><default>72</default></entry>
     <entry name="realtimeRefraction" type="Bool"><default>false</default></entry>
     <entry name="glassTintOpacity" type="Double"><default>0.10</default></entry>
+    <entry name="glassBrightnessPct" type="Int"><default>100</default></entry>
+    <entry name="glassSaturationPct" type="Int"><default>118</default></entry>
+    <entry name="glassContrastPct" type="Int"><default>102</default></entry>
     <entry name="cornerRadius" type="Double"><default>34.0</default></entry>
     <entry name="reducedEffects" type="Bool"><default>false</default></entry>
     <entry name="panelMaxWidth" type="Int"><default>360</default></entry>

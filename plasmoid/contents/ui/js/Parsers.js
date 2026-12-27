@@ -73,6 +73,14 @@ function getAttr(attrStr, name) {
     return m ? m[2] : "";
 }
 
+function normalizeNfc(s) {
+    var str = String(s || "").replace(/\r/g, "").replace(/\u00A0/g, " ");
+    if (typeof str.normalize === "function") {
+        try { return str.normalize("NFC"); } catch (e) {}
+    }
+    return str;
+}
+
 function parseTtml(xml, durationSec, preferWordStart, provider) {
     if (!xml || xml.length > MAX_BYTES || /<!DOCTYPE|<!ENTITY/i.test(xml)) return null;
     var limitMs = durationSec > 0 ? (durationSec + 3) * 1000 : 86403000;
@@ -93,25 +101,55 @@ function parseTtml(xml, durationSec, preferWordStart, provider) {
         var sm;
         spanRe.lastIndex = 0;
         var hasTimedSpan = false;
+        var lastEnd = 0;
+
+        function appendNormalized(rawPiece) {
+            var piece = normalizeNfc(rawPiece);
+            var startPos = built.length;
+            for (var ci = 0; ci < piece.length; ++ci) {
+                var ch = piece[ci];
+                if (ch === " " || ch === "\t" || ch === "\n") {
+                    if (built.length > 0 && built[built.length - 1] !== " ") {
+                        built += " ";
+                    }
+                } else {
+                    built += ch;
+                }
+            }
+            return { start: startPos, end: built.length };
+        }
+
         while ((sm = spanRe.exec(pBody)) !== null) {
+            // Preserve whitespace or plain text sitting BETWEEN </span> and <span>!
+            if (sm.index > lastEnd) {
+                var between = unescapeXml(pBody.substring(lastEnd, sm.index).replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""));
+                if (between) appendNormalized(between);
+            }
+            lastEnd = sm.index + sm[0].length;
+
             var sAttrs = sm[1];
             var role = getAttr(sAttrs, "role").toLowerCase();
             if (role.indexOf("translation") >= 0 || role.indexOf("roman") >= 0 || role.indexOf("x-bg") >= 0) continue;
+
             var txt = unescapeXml(sm[2].replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""));
             var b = parseTtmlTimeMs(getAttr(sAttrs, "begin"));
             var e = parseTtmlTimeMs(getAttr(sAttrs, "end"));
             var d = parseTtmlTimeMs(getAttr(sAttrs, "dur"));
             if (e < 0 && b >= 0 && d > 0) e = b + d;
-            var startChar = built.length;
-            built += txt;
-            if (b >= 0 && b <= limitMs && txt.trim().length > 0) {
+
+            var range = appendNormalized(txt);
+            if (b >= 0 && b <= limitMs && txt.trim().length > 0 && range.end > range.start) {
                 hasTimedSpan = true;
-                words.push({ beginMs: b, endMs: e > b ? e : -1, startChar: startChar, endChar: built.length, text: txt });
+                words.push({ beginMs: b, endMs: e > b ? e : -1, startChar: range.start, endChar: range.end });
             }
         }
-        var lineText = hasTimedSpan ? built : unescapeXml(pBody.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""));
-        var lead = lineText.length - lineText.replace(/^\s+/, "").length;
-        lineText = lineText.replace(/\s+/g, " ").trim();
+        if (lastEnd < pBody.length) {
+            var after = unescapeXml(pBody.substring(lastEnd).replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""));
+            if (after) appendNormalized(after);
+        }
+
+        var rawLine = hasTimedSpan ? built : normalizeNfc(unescapeXml(pBody.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""))).replace(/\s+/g, " ");
+        var lineText = rawLine.replace(/\s+$/, "");
         if (!lineText) continue;
 
         var lineStart = pBegin;
@@ -128,8 +166,8 @@ function parseTtml(xml, durationSec, preferWordStart, provider) {
         for (var i = 0; i < words.length; ++i) {
             var w = words[i];
             var end = w.endMs > w.beginMs ? w.endMs : (i + 1 < words.length ? words[i + 1].beginMs : pEnd);
-            var sCh = Math.max(0, w.startChar - lead);
-            var eCh = Math.min(lineText.length, w.endChar - lead);
+            var sCh = Math.max(0, Math.min(lineText.length, w.startChar));
+            var eCh = Math.max(sCh, Math.min(lineText.length, w.endChar));
             if (w.beginMs >= lineStart && end > w.beginMs && end <= limitMs && eCh > sCh) {
                 validWords.push({ beginMs: w.beginMs, endMs: end, startChar: sCh, endChar: eCh, text: lineText.substring(sCh, eCh) });
             }
@@ -250,7 +288,7 @@ function parsePlain(text, provider) {
     if (!text || text.length > MAX_BYTES) return null;
     var raw = text.split("\n"), lines = [];
     for (var i = 0; i < raw.length && lines.length < MAX_LINES; ++i) {
-        var s = raw[i].trim();
+        var s = normalizeNfc(raw[i]).trim();
         if (s) lines.push({ startMs: -1, endMs: -1, text: s, isRtl: detectRtl(s), script: detectScript(s), words: [] });
     }
     return lines.length > 0 ? { quality: 1, format: "plain", provider: provider || "Plain", lines: lines } : null;

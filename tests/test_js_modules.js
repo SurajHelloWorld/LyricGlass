@@ -92,22 +92,29 @@ test("Parsers reject DTD/XXE payloads safely", () => {
     assert.strictEqual(Parsers.parseQrc(xxe, 100, "Test"), null);
 });
 
-test("Parsers parse TTML word timings and preferWordStart", () => {
+test("Parsers parse TTML word timings, preferWordStart, and inter-span Hindi spacing", () => {
     const ttml = `<tt><body><div>
       <p begin="00:01.000" end="00:05.000">
         <span begin="00:01.400" end="00:02.000">Hello </span>
         <span begin="00:02.000" end="00:03.000">world</span>
         <span ttm:role="x-roman" begin="00:01.400" end="00:03.000">ignored</span>
       </p>
+      <p begin="00:06.000" end="00:10.000">
+        <span begin="00:06.000" end="00:07.000">तुम</span> <span begin="00:07.000" end="00:08.000">ही</span> <span begin="00:08.000" end="00:09.000">हो</span>
+      </p>
     </div></body></tt>`;
     const doc = Parsers.parseTtml(ttml, 60, true, "Better Lyrics");
     assert.ok(doc !== null);
     assert.strictEqual(doc.quality, 3);
     assert.strictEqual(doc.format, "ttml");
-    assert.strictEqual(doc.lines.length, 1);
+    assert.strictEqual(doc.lines.length, 2);
     assert.strictEqual(doc.lines[0].startMs, 1400);
     assert.strictEqual(doc.lines[0].text, "Hello world");
     assert.strictEqual(doc.lines[0].words.length, 2);
+    assert.strictEqual(doc.lines[1].text, "तुम ही हो");
+    assert.strictEqual(doc.lines[1].script, "devanagari");
+    assert.strictEqual(doc.lines[1].words.length, 3);
+    assert.strictEqual(doc.lines[1].text.slice(doc.lines[1].words[1].startChar, doc.lines[1].words[1].endChar), "ही");
 });
 
 test("Parsers parse QRC word timings", () => {
