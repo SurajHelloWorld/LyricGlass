@@ -116,7 +116,7 @@ PlasmoidItem {
     }
 
     readonly property real resolvedInactiveOpacity: Math.max(0.20, Math.min(0.92, Plasmoid.configuration.inactiveOpacityPct / 100.0))
-    readonly property color resolvedDimColor: Qt.rgba(root.resolvedTextColor.r, root.resolvedTextColor.g, root.resolvedTextColor.b, 0.48)
+    readonly property color resolvedDimColor: Qt.rgba(root.resolvedTextColor.r, root.resolvedTextColor.g, root.resolvedTextColor.b, 0.36)
 
     readonly property bool hasFallbackDisplay: {
         var nb = Plasmoid.configuration.hideBehaviorNoLyrics;
@@ -1032,16 +1032,28 @@ PlasmoidItem {
                         font.weight: Font.Bold
                         text: root.trackTitle
                     }
-                    PlasmaComponents.Label {
+                    RowLayout {
                         Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        opacity: 0.72
-                        color: root.resolvedTextColor
-                        font.family: root.resolvedFontFamily
-                        font.pixelSize: fullRoot.isExpanded ? 13 : 12
-                        text: root.trackArtist
-                            + (root.providerName.length > 0 ? " · " + root.providerName + (root.syncModeLabel.length > 0 ? " · " + root.syncModeLabel : "") : "")
-                            + (root.hasFallbackDisplay && Plasmoid.configuration.hideBehaviorNoLyrics === 3 ? " · ♪" : "")
+                        spacing: 0
+                        PlasmaComponents.Label {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            opacity: 0.72
+                            color: root.resolvedTextColor
+                            font.family: root.resolvedFontFamily
+                            font.pixelSize: fullRoot.isExpanded ? 13 : 12
+                            text: root.trackArtist
+                        }
+                        PlasmaComponents.Label {
+                            Layout.fillWidth: false
+                            visible: root.providerName.length > 0 || (root.hasFallbackDisplay && Plasmoid.configuration.hideBehaviorNoLyrics === 3)
+                            opacity: 0.72
+                            color: root.resolvedTextColor
+                            font.family: root.resolvedFontFamily
+                            font.pixelSize: fullRoot.isExpanded ? 13 : 12
+                            text: (root.providerName.length > 0 ? " · " + root.providerName + (root.syncModeLabel.length > 0 ? " · " + root.syncModeLabel : "") : "")
+                                + (root.hasFallbackDisplay && Plasmoid.configuration.hideBehaviorNoLyrics === 3 ? " · ♪" : "")
+                        }
                     }
                 }
             }

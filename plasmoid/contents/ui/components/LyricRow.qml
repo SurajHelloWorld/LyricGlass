@@ -50,7 +50,7 @@ Item {
         return "latin";
     }
     readonly property bool isComplexScript: root.script !== "latin"
-    readonly property bool hasWords: Array.isArray(lineData.words) && lineData.words.length > 0
+    readonly property bool hasWords: Boolean(lineData && lineData.words && lineData.words.length > 0)
 
     // Use rich per-word WordToken flow whenever word timestamps exist & are enabled
     readonly property bool useWordTokens: root.hasWords && root.wordHighlightEnabled && root.isActive && root.wordGroups.length > 0

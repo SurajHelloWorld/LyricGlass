@@ -169,7 +169,7 @@ Item {
             }
         }
 
-        // HarfBuzz-shaped source glyph (hidden automatically when ShaderEffectSource grabs it)
+        // HarfBuzz-shaped source glyph (hidden by wordTexSource.hideSource when shader sweep runs)
         Text {
             id: baseGlyph
             text: tok.wordText
@@ -186,14 +186,22 @@ Item {
             visible: true
         }
 
+        // CRITICAL: opacity: 0 (NOT visible: false!), otherwise Qt 6 skips updatePaintNode()
+        // and leaves wordTex blank while baseGlyph stays drawn solid white!
         ShaderEffectSource {
             id: wordTexSource
-            sourceItem: baseGlyph
+            anchors.fill: baseGlyph
+            opacity: 0
+            visible: true
+            sourceItem: tok.useShaderSweep ? baseGlyph : null
             live: tok.useShaderSweep
             smooth: true
             mipmap: false
             hideSource: tok.useShaderSweep
-            visible: false
+            textureMirroring: ShaderEffectSource.MirrorVertically
+            onSourceItemChanged: if (sourceItem) scheduleUpdate()
+            onWidthChanged: if (sourceItem) scheduleUpdate()
+            onHeightChanged: if (sourceItem) scheduleUpdate()
         }
 
         // Pixel-accurate AMLL smoothstep sweep (works seamlessly on LTR & RTL Urdu + Indic!)

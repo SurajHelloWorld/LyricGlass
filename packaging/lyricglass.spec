@@ -1,5 +1,5 @@
 Name:           lyricglass
-Version:        1.0.0
+Version:        1.0.1
 Release:        1%{?dist}
 Summary:        Native KDE Plasma 6 synchronized lyrics widget with Liquid Glass optics
 

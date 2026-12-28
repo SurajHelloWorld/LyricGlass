@@ -2,6 +2,14 @@
 
 All notable changes to **LyricGlass** are documented in this file.
 
+## [1.0.1] — 2026-12-28
+
+### Fixed
+- **Word-by-word shader sweep not visible on Qt 6:** `ShaderEffectSource` in `WordToken.qml` used `visible: false`, which caused Qt 6 to skip `updatePaintNode()` and leave `wordTex` blank while `baseGlyph` remained drawn solid white. Switched to the proven `opacity: 0` + `anchors.fill: baseGlyph` + `hideSource` + `scheduleUpdate()` pattern matching `GlassSurface.qml`.
+- **Stronger active-line word contrast:** Set active-line unsung word alpha to `0.36` (inactive lines keep their clean `58% / 39% / 26%` full-alpha ramp).
+- **Wrapper-safe word check:** Replaced `Array.isArray(lineData.words)` in `LyricRow.qml` with a Qt 6 sequence-safe length check.
+- **Always-visible sync badge:** Kept `· LRC.RED · Word` in its own un-elided label so long artist lists never hide it.
+
 ## [1.0.0] — 2026-12-28
 
 First stable release of **LyricGlass** (`io.github.SurajHelloWorld.LyricGlass`), a standalone KDE Plasma 6 synchronized lyrics widget with genuine Liquid Glass optics and word-by-word lyrics.

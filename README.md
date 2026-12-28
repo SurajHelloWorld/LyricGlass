@@ -53,10 +53,10 @@ LyricGlass is completely independent of [Gapless-Enhanced](https://github.com/Su
 
 ```bash
 # Install a downloaded release archive:
-kpackagetool6 --type Plasma/Applet --install LyricGlass-v1.0.0.plasmoid
+kpackagetool6 --type Plasma/Applet --install LyricGlass-v1.0.1.plasmoid
 
 # Upgrade an existing install:
-kpackagetool6 --type Plasma/Applet --upgrade LyricGlass-v1.0.0.plasmoid
+kpackagetool6 --type Plasma/Applet --upgrade LyricGlass-v1.0.1.plasmoid
 systemctl --user restart plasma-plasmashell
 ```
 
@@ -64,7 +64,7 @@ Or build it directly from source (requires only `qt6` shader tools / `qsb`):
 
 ```bash
 ./scripts/build-plasmoid.sh
-kpackagetool6 --type Plasma/Applet --install dist/LyricGlass-v1.0.0.plasmoid
+kpackagetool6 --type Plasma/Applet --install dist/LyricGlass-v1.0.1.plasmoid
 ```
 
 To verify a release download:
@@ -81,7 +81,7 @@ kpackagetool6 --type Plasma/Applet --remove io.github.SurajHelloWorld.LyricGlass
 
 After installing, right-click your KDE Plasma 6 desktop → **Add Widgets…** → search **LyricGlass**.
 
-*(For **KDE Store** submission, upload `dist/LyricGlass-v1.0.0.plasmoid` directly — it includes `metadata.json` at root, `COPYING`, `NOTICE.md`, pure QML/JS, and all 7 pre-baked `.qsb` shaders.)*
+*(For **KDE Store** submission, upload `dist/LyricGlass-v1.0.1.plasmoid` directly — it includes `metadata.json` at root, `COPYING`, `NOTICE.md`, pure QML/JS, and all 7 pre-baked `.qsb` shaders.)*
 
 ### Optional: Build the Native C++ Edition
 
