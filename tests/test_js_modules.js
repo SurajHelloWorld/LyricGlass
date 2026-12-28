@@ -180,4 +180,101 @@ test("Providers enforce strict HTTPS allowlist, LRC.RED matching, and UTF-8 base
     assert.strictEqual(Providers._b64DecodeUtf8(Buffer.from("तुम ही हो", "utf8").toString("base64")), "तुम ही हो");
 });
 
+test("Matcher matches Bollywood multi-artist credits and prefers official soundtrack over generic compilation", () => {
+    const sc = Matcher.scoreCandidate("Kesariya", "Arijit Singh", "Brahmastra", 268,
+        'Kesariya (From "Brahmastra")', "Pritam, Arijit Singh, Amitabh Bhattacharya",
+        "Brahmastra (Original Motion Picture Soundtrack)", 268.165, 6.0);
+    assert.ok(sc >= 100, "Expected multi-artist soundtrack match, got " + sc);
+
+    const ost = Matcher.scoreCandidate("Tum Hi Ho", "Arijit Singh", "", 262,
+        'Tum Hi Ho (From "Aashiqui 2")', "Arijit Singh",
+        "Aashiqui 2 (Original Motion Picture Soundtrack)", 261.974, 6.0);
+    const comp = Matcher.scoreCandidate("Tum Hi Ho", "Arijit Singh", "", 262,
+        "Tum Hi Ho", "Arijit Singh", "Bollywood", 262.014, 6.0);
+    assert.ok(ost > comp, `Expected OST (${ost}) > generic compilation (${comp})`);
+});
+
+test("Parsers strip nested x-bg spans without leaking backing-vocal words", () => {
+    const ttml = `<tt><body><div>
+      <p begin="02:19.610" end="02:23.809">
+        <span begin="02:19.610" end="02:19.899">I'm</span> <span begin="02:19.899" end="02:20.059">just</span> <span begin="02:20.059" end="02:20.353">calling</span> <span begin="02:20.353" end="02:20.726">back</span> <span ttm:role="x-bg"><span begin="02:21.720" end="02:22.154">(Back</span> <span begin="02:22.154" end="02:22.889">again)</span></span>
+      </p>
+      <p begin="00:05.005" end="00:08.000">
+        <span begin="00:05.000" end="00:05.500">Early</span> <span begin="00:05.500" end="00:06.000">word</span>
+      </p>
+    </div></body></tt>`;
+    const doc = Parsers.parseTtml(ttml, 200, false, "LRC.RED");
+    assert.ok(doc !== null);
+    assert.strictEqual(doc.quality, 3);
+    assert.strictEqual(doc.lines[0].text, "Early word");
+    assert.strictEqual(doc.lines[0].words.length, 2);
+    assert.strictEqual(doc.lines[1].text, "I'm just calling back");
+    assert.strictEqual(doc.lines[1].words.length, 4);
+});
+
+test("Providers migrate legacy defaults, allow keyless LRC.RED, and run LRC.RED in Phase 0 with ISRC fallback", () => {
+    assert.strictEqual(
+        Providers.normalizeEnabledProviders("betterlyrics,qq,kugou,lrclib,lyricsovh"),
+        "lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh"
+    );
+    assert.strictEqual(Providers.normalizeEnabledProviders(""), "lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh");
+    assert.strictEqual(Providers.normalizeEnabledProviders("betterlyrics,lrclib"), "betterlyrics,lrclib");
+
+    assert.ok(Providers.buildLrcRedUserAgent("").startsWith("LyricGlass/"));
+    assert.ok(Providers.buildLrcRedUserAgent("user@example.com").includes("user@example.com"));
+    assert.ok(!Providers.buildLrcRedUserAgent("invalid email").includes("invalid"));
+
+    const calls = [];
+    const responses = {
+        "https://lrc.red/search.json?q=Tum%20Hi%20Ho%20Arijit%20Singh": {
+            status: 200,
+            body: JSON.stringify({
+                hits: [
+                    { isrc: "QZDTV2000017", title: "Tum Hi Ho", artist: "Arijit Singh", album: "Bollywood", duration: 262.014 },
+                    { isrc: "INS181303031", title: 'Tum Hi Ho (From "Aashiqui 2")', artist: "Arijit Singh", album: "Aashiqui 2", duration: 261.974 }
+                ]
+            })
+        },
+        "https://lrc.red/s/INS181303031.ttml": {
+            status: 200,
+            body: '<tt><body><div><p begin="10.0" end="12.0"><span begin="10.0" end="10.5">Hum</span> <span begin="10.5" end="11.0">tere</span></p></div></body></tt>'
+        },
+        "https://lrc.red/s/QZDTV2000017.ttml": {
+            status: 200,
+            body: '<tt><body><div><p begin="10.0" end="12.0">Hum tere</p></div></body></tt>'
+        }
+    };
+
+    function MockXHR() { this.headers = {}; this.readyState = 0; }
+    MockXHR.DONE = 4;
+    MockXHR.prototype.open = function(method, url) { this.url = url; };
+    MockXHR.prototype.setRequestHeader = function(k, v) { this.headers[k] = v; };
+    MockXHR.prototype.abort = function() {};
+    MockXHR.prototype.send = function() {
+        calls.push({ url: this.url, headers: this.headers });
+        const r = responses[this.url] || { status: 404, body: "" };
+        this.status = r.status;
+        this.responseText = r.body;
+        this.readyState = 4;
+        if (this.onreadystatechange) this.onreadystatechange();
+    };
+
+    const MockProviders = loadQmlJs("Providers.js", { Matcher, Parsers, XMLHttpRequest: MockXHR });
+    let resultDoc = null;
+    MockProviders.lookup(
+        1,
+        { title: "Tum Hi Ho", artist: "Arijit Singh", album: "", durationSec: 262 },
+        "betterlyrics,qq,kugou,lrclib,lyricsovh",
+        null,
+        (t, doc) => { resultDoc = doc; },
+        { lrcRedContact: "" }
+    );
+    assert.ok(resultDoc !== null, "Expected LRC.RED result with empty contact email");
+    assert.strictEqual(resultDoc.provider, "LRC.RED");
+    assert.strictEqual(resultDoc.quality, 3);
+    assert.strictEqual(calls.length, 2, "Should hit only lrc.red search + TTML without calling Better Lyrics");
+    assert.ok(calls[0].url.startsWith("https://lrc.red/search.json"));
+    assert.ok(calls[0].headers["User-Agent"].startsWith("LyricGlass/"));
+});
+
 console.log(`All ${passed} JS module tests passed.`);

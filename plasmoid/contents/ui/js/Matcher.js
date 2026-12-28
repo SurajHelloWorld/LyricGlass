@@ -31,18 +31,22 @@ function splitTitleArtist(rawTitle) {
     return { artist: left, title: right };
 }
 
-function primaryArtist(artist) {
+function splitArtists(artist) {
     var s = String(artist || "").trim();
-    var low = s.toLowerCase();
-    var seps = [",", ";", " & ", " feat. ", " feat ", " ft. ", " ft ", " featuring ", " x ", " × ", " | ", " - topic"];
-    var cut = s.length;
-    for (var i = 0; i < seps.length; ++i) {
-        var idx = low.indexOf(seps[i]);
-        if (idx > 0 && idx < cut) cut = idx;
+    if (!s) return [];
+    var cleaned = s.replace(/\s+-\s+topic$/i, "");
+    var parts = cleaned.split(/\s*(?:,|;|&|\bfeat\.?|\bft\.?|\bfeaturing\b|\bx\b|×|\|)\s*/i);
+    var out = [];
+    for (var i = 0; i < parts.length; ++i) {
+        var p = parts[i].trim();
+        if (p) out.push(p);
     }
-    s = s.substring(0, cut).trim();
-    if (s.toLowerCase().endsWith(" - topic")) s = s.substring(0, s.length - 8).trim();
-    return s;
+    return out;
+}
+
+function primaryArtist(artist) {
+    var list = splitArtists(artist);
+    return list.length > 0 ? list[0] : String(artist || "").trim();
 }
 
 // Explicit Qt 6 QJSEngine-safe Unicode punctuation/whitespace stripper.
@@ -71,6 +75,25 @@ function recordingVariant(title) {
     return v === "lo-fi" ? "lofi" : v;
 }
 
+function _isGenericCompilationAlbum(album) {
+    var a = String(album || "").trim().toLowerCase();
+    if (!a) return false;
+    return /^(?:bollywood|various artists|greatest hits|best of|superhits|love songs|romantic hits|hits|top hits|party hits|singles|compilation)$/.test(a);
+}
+
+function _matchAlbum(qAlbum, cAlbum, cTitle) {
+    if (!qAlbum) return false;
+    if (keysEqual(qAlbum, cAlbum)) return true;
+    var nq = normalizeKey(qAlbum);
+    if (nq.length < 3) return false;
+    var nc = normalizeKey(cAlbum);
+    if (nc && (nc.indexOf(nq) >= 0 || nq.indexOf(nc) >= 0)) return true;
+    // Match Bollywood soundtrack style: cTitle contains `(From "Brahmastra")`
+    var fm = String(cTitle || "").match(/\bfrom\s+["“']?([^)"”'\]]+)/i);
+    if (fm && keysEqual(qAlbum, fm[1])) return true;
+    return false;
+}
+
 function scoreCandidate(qTitle, qArtist, qAlbum, qDurSec, cTitle, cArtist, cAlbum, cDurSec, maxDelta) {
     var limit = (typeof maxDelta === "number") ? maxDelta : 4.5;
     if (recordingVariant(qTitle) !== recordingVariant(cTitle)) return -1;
@@ -80,21 +103,45 @@ function scoreCandidate(qTitle, qArtist, qAlbum, qDurSec, cTitle, cArtist, cAlbu
     if (!titleMatch) return -1;
 
     var artistExact = keysEqual(qArtist, cArtist);
-    var artistMatch = artistExact || keysEqual(primaryArtist(qArtist), primaryArtist(cArtist));
-    if (!artistMatch) return -1;
+    var artistBonus = 0;
+    if (artistExact) {
+        artistBonus = 24;
+    } else if (keysEqual(primaryArtist(qArtist), primaryArtist(cArtist))) {
+        artistBonus = 18;
+    } else {
+        // Handle multi-artist/soundtrack credits where singer isn't listed first
+        // (e.g. "Pritam, Arijit Singh, Amitabh Bhattacharya" for query "Arijit Singh").
+        var qList = splitArtists(qArtist);
+        var cList = splitArtists(cArtist);
+        var qNorms = {};
+        for (var qi = 0; qi < qList.length; ++qi) {
+            var qn = normalizeKey(qList[qi]);
+            if (qn) qNorms[qn] = true;
+        }
+        var found = false;
+        for (var ci = 0; ci < cList.length; ++ci) {
+            var cn = normalizeKey(cList[ci]);
+            if (cn && qNorms[cn]) { found = true; break; }
+        }
+        if (!found) return -1;
+        artistBonus = 8;
+    }
+
+    var albumBonus = _matchAlbum(qAlbum, cAlbum, cTitle) ? 26 : 0;
+    var compPenalty = _isGenericCompilationAlbum(cAlbum) ? 18 : 0;
+    // Prefer official "(From ...)" soundtrack recordings slightly over stripped re-uploads.
+    var soundtrackBonus = /\(\s*from\s+/i.test(String(cTitle || "")) && !compPenalty ? 10 : 0;
 
     if (qDurSec > 0) {
         if (!(cDurSec > 0)) return -1;
         var delta = Math.abs(cDurSec - qDurSec);
         if (delta > limit) return -1;
-        return 100 + (titleExact ? 20 : 0) + (artistExact ? 20 : 0)
-             + (qAlbum && keysEqual(qAlbum, cAlbum) ? 12 : 0) - Math.floor(delta * 3);
+        return 100 + (titleExact ? 8 : 0) + artistBonus + albumBonus + soundtrackBonus - compPenalty - Math.floor(delta * 3);
     }
-    return 80 + (titleExact ? 20 : 0) + (artistExact ? 20 : 0)
-         + (qAlbum && keysEqual(qAlbum, cAlbum) ? 12 : 0);
+    return 80 + (titleExact ? 8 : 0) + artistBonus + albumBonus + soundtrackBonus - compPenalty;
 }
 
 // Node.js test hook (ignored by QML engine)
 if (typeof module !== "undefined") {
-    module.exports = { cleanTitle, splitTitleArtist, primaryArtist, normalizeKey, keysEqual, recordingVariant, scoreCandidate };
+    module.exports = { cleanTitle, splitTitleArtist, splitArtists, primaryArtist, normalizeKey, keysEqual, recordingVariant, scoreCandidate };
 }

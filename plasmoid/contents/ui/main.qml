@@ -30,8 +30,17 @@ PlasmoidItem {
     // ToolTip properties belong directly on PlasmoidItem in Plasma 6.
     toolTipMainText: root.widgetVisible ? root.trackTitle : i18n("LyricGlass")
     toolTipSubText: root.widgetVisible
-        ? (root.trackArtist + (root.providerName.length > 0 ? " · " + root.providerName : ""))
+        ? (root.trackArtist + (root.providerName.length > 0 ? " · " + root.providerName + (root.syncModeLabel.length > 0 ? " · " + root.syncModeLabel : "") : ""))
         : i18n("Waiting for music")
+
+    readonly property string syncModeLabel: {
+        if (!root.hasLyrics) return "";
+        if (root.lyricsQuality >= 3) return i18n("Word");
+        if (root.lyricsQuality === 2) return i18n("Line");
+        return i18n("Plain");
+    }
+
+    readonly property string effectiveEnabledProviders: Providers.normalizeEnabledProviders(Plasmoid.configuration.enabledProviders)
 
     // Active player & playback state
     property var activePlayer: null
@@ -58,6 +67,7 @@ PlasmoidItem {
     property var lines: []
     property bool hasLyrics: false
     property bool isWordSynced: false
+    property int lyricsQuality: 0
     property int activeLineIndex: -1
     property string providerName: ""
     property int trackOffsetMs: 0
@@ -203,7 +213,7 @@ PlasmoidItem {
         function onDetectionModeChanged() { root.selectBestPlayer(); }
         function onAllowlistChanged() { root.selectBestPlayer(); }
         function onBlocklistChanged() { root.selectBestPlayer(); }
-        function onOfflineOnlyChanged() { if (!Plasmoid.configuration.offlineOnly && root.classificationAccepted && !root.hasLyrics) root.startLookup(); }
+        function onOfflineOnlyChanged() { if (!Plasmoid.configuration.offlineOnly && root.classificationAccepted && !root.hasLyrics) root.startLookup(false); }
         function onEnabledProvidersChanged() { if (root.classificationAccepted) root.refreshLyrics(); }
         function onLrcRedContactChanged() { if (root.classificationAccepted) root.refreshLyrics(); }
         function onGlobalOffsetMsChanged() { root.updateActiveLine(); }
@@ -500,10 +510,18 @@ PlasmoidItem {
             if (cached.negative) {
                 root.lookupComplete = true;
                 root.lookupInFlight = false;
+                return;
             } else if (cached.doc) {
                 root.applyLyricsDoc(cached.doc);
                 root.lookupComplete = true;
                 root.lookupInFlight = false;
+                // If user prefers word-by-word and the cached copy is only line/plain,
+                // keep showing it immediately while quietly trying to upgrade via LRC.RED/BL/QQ.
+                if (Number(cached.doc.quality || 0) < 3
+                        && Plasmoid.configuration.preferWordSync
+                        && !Plasmoid.configuration.offlineOnly) {
+                    root.startLookup(true);
+                }
                 return;
             }
             return;
@@ -514,7 +532,7 @@ PlasmoidItem {
             delayedMetaTimer.restart();
             return;
         }
-        root.startLookup();
+        root.startLookup(false);
     }
 
     function clearLyrics() {
@@ -525,6 +543,7 @@ PlasmoidItem {
         root.lines = [];
         root.hasLyrics = false;
         root.isWordSynced = false;
+        root.lyricsQuality = 0;
         root.activeLineIndex = -1;
         root.providerName = "";
         root.lookupComplete = false;
@@ -536,14 +555,15 @@ PlasmoidItem {
         if (!doc || !doc.lines || doc.lines.length === 0) return;
         root.lines = doc.lines;
         root.hasLyrics = true;
-        root.isWordSynced = Number(doc.quality || 0) >= 3;
+        root.lyricsQuality = Number(doc.quality || 1);
+        root.isWordSynced = root.lyricsQuality >= 3;
         root.providerName = String(doc.provider || "");
         root.showLoader = false;
         loadingDelayTimer.stop();
         root.updateActiveLine();
     }
 
-    function startLookup() {
+    function startLookup(silentUpgrade) {
         if (!root.classificationAccepted || !root.trackTitle || !root.trackArtist) return;
         if (Plasmoid.configuration.offlineOnly) {
             root.lookupComplete = true;
@@ -554,11 +574,15 @@ PlasmoidItem {
         root.fetchTicket += 1;
         var ticket = root.fetchTicket;
         var key = root.trackKey;
+        var isUpgrade = Boolean(silentUpgrade);
+        var baselineQuality = isUpgrade ? root.lyricsQuality : 0;
 
         root.lookupInFlight = true;
-        root.lookupComplete = false;
-        root.showLoader = false;
-        loadingDelayTimer.restart();
+        if (!isUpgrade) {
+            root.lookupComplete = false;
+            root.showLoader = false;
+            loadingDelayTimer.restart();
+        }
 
         var meta = {
             title: root.trackTitle,
@@ -570,10 +594,12 @@ PlasmoidItem {
         Providers.lookup(
             ticket,
             meta,
-            Plasmoid.configuration.enabledProviders,
+            root.effectiveEnabledProviders,
             function onPartial(t, doc) {
                 if (t !== root.fetchTicket || key !== root.trackKey) return;
-                root.applyLyricsDoc(doc);
+                if (Number(doc.quality || 0) > (isUpgrade ? baselineQuality : root.lyricsQuality)) {
+                    root.applyLyricsDoc(doc);
+                }
             },
             function onFinished(t, doc, hadTransient) {
                 if (t !== root.fetchTicket || key !== root.trackKey) return;
@@ -582,9 +608,12 @@ PlasmoidItem {
                 root.lookupComplete = true;
                 root.showLoader = false;
                 if (doc && doc.lines && doc.lines.length > 0) {
-                    root.applyLyricsDoc(doc);
-                    Cache.save(key, doc);
-                } else if (!hadTransient && !root.hasLyrics) {
+                    var q = Number(doc.quality || 1);
+                    if (!isUpgrade || q > baselineQuality) {
+                        root.applyLyricsDoc(doc);
+                        Cache.save(key, doc);
+                    }
+                } else if (!isUpgrade && !hadTransient && !root.hasLyrics) {
                     Cache.saveNegative(key, 3600);
                 }
             },
@@ -690,7 +719,7 @@ PlasmoidItem {
         id: delayedMetaTimer
         interval: 1200
         repeat: false
-        onTriggered: if (root.classificationAccepted && !root.hasLyrics && !root.lookupInFlight) root.startLookup()
+        onTriggered: if (root.classificationAccepted && !root.hasLyrics && !root.lookupInFlight) root.startLookup(false)
     }
 
     // 300 ms loading waveform delay so cached hits never flash
@@ -1011,7 +1040,7 @@ PlasmoidItem {
                         font.family: root.resolvedFontFamily
                         font.pixelSize: fullRoot.isExpanded ? 13 : 12
                         text: root.trackArtist
-                            + (root.providerName.length > 0 ? " · " + root.providerName : "")
+                            + (root.providerName.length > 0 ? " · " + root.providerName + (root.syncModeLabel.length > 0 ? " · " + root.syncModeLabel : "") : "")
                             + (root.hasFallbackDisplay && Plasmoid.configuration.hideBehaviorNoLyrics === 3 ? " · ♪" : "")
                     }
                 }

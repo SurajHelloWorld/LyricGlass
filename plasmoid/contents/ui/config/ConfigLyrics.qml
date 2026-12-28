@@ -18,18 +18,23 @@ KCM.SimpleKCM {
             Kirigami.FormData.label: i18n("Enabled providers:")
             placeholderText: "lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh"
         }
+        QQC2.Button {
+            text: i18n("Reset Providers to Default (LRC.RED first)")
+            icon.name: "edit-undo"
+            onClicked: providersField.text = "lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh"
+        }
 
-        Kirigami.Separator { Kirigami.FormData.isSection: true; Kirigami.FormData.label: i18n("LRC.RED (Word-by-Word TTML)") }
+        Kirigami.Separator { Kirigami.FormData.isSection: true; Kirigami.FormData.label: i18n("LRC.RED (Default Word-by-Word TTML)") }
         QQC2.TextField {
             id: contactField
-            Kirigami.FormData.label: i18n("Contact email:")
-            placeholderText: i18n("you@example.com (required by lrc.red)")
+            Kirigami.FormData.label: i18n("Contact email (optional):")
+            placeholderText: i18n("you@example.com (optional)")
         }
         QQC2.Label {
             wrapMode: Text.Wrap
             opacity: 0.75
             font.pixelSize: 11
-            text: i18n("LRC.RED requires an identifying contact email in the User-Agent header. LyricGlass stores no hardcoded email and sends this value ONLY to lrc.red — never to any other provider, and never logged. Leave blank to use Better Lyrics, QQ Music, KuGou, LRCLIB & lyrics.ovh keylessly.")
+            text: i18n("LRC.RED is enabled by default using LyricGlass's identifying User-Agent header — no account or email is required. Optionally enter a contact email if you want it included in requests to lrc.red; it is sent ONLY to lrc.red and never logged.")
         }
     }
 }

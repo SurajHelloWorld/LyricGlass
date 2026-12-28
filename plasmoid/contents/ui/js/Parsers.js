@@ -81,11 +81,16 @@ function normalizeNfc(s) {
     return str;
 }
 
+function _isSkippedSpanRole(attrs) {
+    var role = getAttr(attrs, "role").toLowerCase();
+    return role.indexOf("translation") >= 0 || role.indexOf("roman") >= 0 || role.indexOf("x-bg") >= 0;
+}
+
 function parseTtml(xml, durationSec, preferWordStart, provider) {
     if (!xml || xml.length > MAX_BYTES || /<!DOCTYPE|<!ENTITY/i.test(xml)) return null;
     var limitMs = durationSec > 0 ? (durationSec + 10) * 1000 : 86410000;
     var pRe = /<(?:tt:)?p\b([^>]*)>([\s\S]*?)<\/(?:tt:)?p>/gi;
-    var spanRe = /<(?:tt:)?span\b([^>]*)>([\s\S]*?)<\/(?:tt:)?span>/gi;
+    var tagRe = /<(\/?)(?:tt:)?span\b([^>]*?)(\/?)>/gi;
     var lines = [];
     var pm;
     while ((pm = pRe.exec(xml)) !== null && lines.length < MAX_LINES) {
@@ -98,10 +103,12 @@ function parseTtml(xml, durationSec, preferWordStart, provider) {
 
         var words = [];
         var built = "";
-        var sm;
-        spanRe.lastIndex = 0;
         var hasTimedSpan = false;
-        var lastEnd = 0;
+        var cursor = 0;
+        var skipDepth = 0;
+        var stack = []; // active non-skipped span entries: { beginMs, endMs, startChar, textAccum }
+        tagRe.lastIndex = 0;
+        var tm;
 
         function appendNormalized(rawPiece) {
             var piece = normalizeNfc(rawPiece);
@@ -119,60 +126,95 @@ function parseTtml(xml, durationSec, preferWordStart, provider) {
             return { start: startPos, end: built.length };
         }
 
-        while ((sm = spanRe.exec(pBody)) !== null) {
-            // Preserve whitespace or plain text sitting BETWEEN </span> and <span>!
-            if (sm.index > lastEnd) {
-                var between = unescapeXml(pBody.substring(lastEnd, sm.index).replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""));
-                if (between) appendNormalized(between);
-            }
-            lastEnd = sm.index + sm[0].length;
-
-            var sAttrs = sm[1];
-            var role = getAttr(sAttrs, "role").toLowerCase();
-            if (role.indexOf("translation") >= 0 || role.indexOf("roman") >= 0 || role.indexOf("x-bg") >= 0) continue;
-
-            var txt = unescapeXml(sm[2].replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""));
-            var b = parseTtmlTimeMs(getAttr(sAttrs, "begin"));
-            var e = parseTtmlTimeMs(getAttr(sAttrs, "end"));
-            var d = parseTtmlTimeMs(getAttr(sAttrs, "dur"));
-            if (e < 0 && b >= 0 && d > 0) e = b + d;
-
+        function emitTextSegment(rawHtml) {
+            if (skipDepth > 0) return;
+            var txt = unescapeXml(rawHtml.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""));
+            if (!txt) return;
             var range = appendNormalized(txt);
-            if (b >= 0 && b <= limitMs && txt.trim().length > 0 && range.end > range.start) {
-                hasTimedSpan = true;
-                words.push({ beginMs: b, endMs: e > b ? e : -1, startChar: range.start, endChar: range.end });
+            for (var si = 0; si < stack.length; ++si) {
+                stack[si].hasText = true;
+                stack[si].endChar = range.end;
+                if (txt.trim().length > 0) stack[si].hasNonWs = true;
             }
         }
-        if (lastEnd < pBody.length) {
-            var after = unescapeXml(pBody.substring(lastEnd).replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""));
-            if (after) appendNormalized(after);
-        }
 
-        var rawLine = hasTimedSpan ? built : normalizeNfc(unescapeXml(pBody.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, ""))).replace(/\s+/g, " ");
-        var lineText = rawLine.replace(/\s+$/, "");
+        while ((tm = tagRe.exec(pBody)) !== null) {
+            if (tm.index > cursor) emitTextSegment(pBody.substring(cursor, tm.index));
+            cursor = tm.index + tm[0].length;
+
+            var isClose = tm[1] === "/";
+            var sAttrs = tm[2] || "";
+            var isSelfClose = tm[3] === "/";
+
+            if (isClose) {
+                if (skipDepth > 0) {
+                    skipDepth -= 1;
+                } else if (stack.length > 0) {
+                    var closed = stack.pop();
+                    if (closed.beginMs >= 0 && closed.beginMs <= limitMs && closed.hasNonWs && closed.endChar > closed.startChar) {
+                        hasTimedSpan = true;
+                        words.push({
+                            beginMs: closed.beginMs,
+                            endMs: closed.endMs > closed.beginMs ? closed.endMs : -1,
+                            startChar: closed.startChar,
+                            endChar: closed.endChar
+                        });
+                    }
+                }
+            } else if (!isSelfClose) {
+                if (skipDepth > 0 || _isSkippedSpanRole(sAttrs)) {
+                    skipDepth += 1;
+                } else {
+                    var b = parseTtmlTimeMs(getAttr(sAttrs, "begin"));
+                    var e = parseTtmlTimeMs(getAttr(sAttrs, "end"));
+                    var d = parseTtmlTimeMs(getAttr(sAttrs, "dur"));
+                    if (e < 0 && b >= 0 && d > 0) e = b + d;
+                    stack.push({ beginMs: b, endMs: e, startChar: built.length, endChar: built.length, hasNonWs: false });
+                }
+            }
+        }
+        if (cursor < pBody.length) emitTextSegment(pBody.substring(cursor));
+
+        var lineText = built.replace(/^\s+/, "").replace(/\s+$/, "");
+        var leadTrim = built.length - built.replace(/^\s+/, "").length;
         if (!lineText) continue;
 
-        var lineStart = pBegin;
-        if ((lineStart < 0 || preferWordStart) && words.length > 0) {
-            var first = limitMs + 1;
-            for (var wi = 0; wi < words.length; ++wi) {
-                if (words[wi].beginMs >= 0 && words[wi].beginMs < first) first = words[wi].beginMs;
+        if (leadTrim > 0) {
+            for (var li = 0; li < words.length; ++li) {
+                words[li].startChar = Math.max(0, words[li].startChar - leadTrim);
+                words[li].endChar = Math.max(words[li].startChar, words[li].endChar - leadTrim);
             }
-            if (first <= limitMs) lineStart = first;
+        }
+
+        // Preserve chronological order if nested timed spans closed inner-first
+        words.sort(function(a, b) { return a.beginMs !== b.beginMs ? a.beginMs - b.beginMs : a.startChar - b.startChar; });
+
+        var firstWordBegin = limitMs + 1;
+        for (var wi = 0; wi < words.length; ++wi) {
+            if (words[wi].beginMs >= 0 && words[wi].beginMs < firstWordBegin) firstWordBegin = words[wi].beginMs;
+        }
+
+        var lineStart = pBegin;
+        if ((lineStart < 0 || preferWordStart) && firstWordBegin <= limitMs) {
+            lineStart = firstWordBegin;
         }
         if (lineStart < 0 || lineStart > limitMs) continue;
 
+        var wordFloor = firstWordBegin <= limitMs ? Math.min(lineStart, firstWordBegin) : lineStart;
         var validWords = [];
         for (var i = 0; i < words.length; ++i) {
             var w = words[i];
             var end = w.endMs > w.beginMs ? w.endMs : (i + 1 < words.length ? words[i + 1].beginMs : (pEnd > w.beginMs ? pEnd : w.beginMs + 500));
             var sCh = Math.max(0, Math.min(lineText.length, w.startChar));
             var eCh = Math.max(sCh, Math.min(lineText.length, w.endChar));
-            if (w.beginMs >= lineStart && end > w.beginMs && end <= limitMs && eCh > sCh) {
+            if (w.beginMs >= wordFloor && end > w.beginMs && end <= limitMs && eCh > sCh) {
                 validWords.push({ beginMs: w.beginMs, endMs: end, startChar: sCh, endChar: eCh, text: lineText.substring(sCh, eCh) });
             }
         }
-        lines.push({ startMs: lineStart, endMs: pEnd > lineStart ? pEnd : -1, text: lineText, isRtl: detectRtl(lineText), script: detectScript(lineText), words: validWords });
+        if (validWords.length > 0 && validWords[0].beginMs < lineStart) {
+            lineStart = validWords[0].beginMs;
+        }
+        lines.push({ startMs: lineStart, endMs: pEnd > lineStart ? pEnd : -1, text: lineText, isRtl: detectRtl(lineText), script: detectScript(lineText), words: hasTimedSpan ? validWords : [] });
     }
     if (lines.length === 0) return null;
     lines.sort(function(a, b) { return a.startMs - b.startMs; });
