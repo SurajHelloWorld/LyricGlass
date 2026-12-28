@@ -8,6 +8,7 @@ KCM.SimpleKCM {
     property alias cfg_preferWordSync: wordSyncCheck.checked
     property alias cfg_globalOffsetMs: offsetSpin.value
     property alias cfg_enabledProviders: providersField.text
+    property alias cfg_lrcRedContact: contactField.text
 
     Kirigami.FormLayout {
         QQC2.CheckBox { id: wordSyncCheck; text: i18n("Prefer word/syllable synchronized lyrics") }
@@ -15,12 +16,20 @@ KCM.SimpleKCM {
         QQC2.TextField {
             id: providersField
             Kirigami.FormData.label: i18n("Enabled providers:")
-            placeholderText: "betterlyrics,qq,kugou,lrclib,lyricsovh"
+            placeholderText: "lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh"
+        }
+
+        Kirigami.Separator { Kirigami.FormData.isSection: true; Kirigami.FormData.label: i18n("LRC.RED (Word-by-Word TTML)") }
+        QQC2.TextField {
+            id: contactField
+            Kirigami.FormData.label: i18n("Contact email:")
+            placeholderText: i18n("you@example.com (required by lrc.red)")
         }
         QQC2.Label {
             wrapMode: Text.Wrap
-            opacity: 0.78
-            text: i18n("The KDE Store pure-QML edition uses keyless public HTTPS endpoints only — no API keys, emails, or KWallet prompts required. For local embedded TagLib tags, LRC.RED, and NetEase YRC, install the optional native C++ edition from GitHub.")
+            opacity: 0.75
+            font.pixelSize: 11
+            text: i18n("LRC.RED requires an identifying contact email in the User-Agent header. LyricGlass stores no hardcoded email and sends this value ONLY to lrc.red — never to any other provider, and never logged. Leave blank to use Better Lyrics, QQ Music, KuGou, LRCLIB & lyrics.ovh keylessly.")
         }
     }
 }

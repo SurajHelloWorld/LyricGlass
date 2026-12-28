@@ -154,13 +154,29 @@ test("Parsers detect Urdu RTL and Hindi/Punjabi/Urdu scripts", () => {
     assert.strictEqual(plain.lines[2].script, "gurmukhi");
 });
 
-test("Providers enforce strict HTTPS allowlist and UTF-8 base64 decoding", () => {
+test("Providers enforce strict HTTPS allowlist, LRC.RED matching, and UTF-8 base64 decoding", () => {
+    assert.strictEqual(Providers.isAllowedHttps("https://lrc.red/search.json?q=a"), true);
+    assert.strictEqual(Providers.isAllowedHttps("https://lrc.red/s/USUM71609734.ttml"), true);
     assert.strictEqual(Providers.isAllowedHttps("https://lrclib.net/api/get?track_name=a"), true);
     assert.strictEqual(Providers.isAllowedHttps("https://api.betterlyrics.org/getLyrics?s=a"), true);
     assert.strictEqual(Providers.isAllowedHttps("https://api.lyrics.ovh/v1/a/b"), true);
     assert.strictEqual(Providers.isAllowedHttps("http://lrclib.net/api/get"), false);
     assert.strictEqual(Providers.isAllowedHttps("https://evil.example.com/lrclib.net"), false);
     assert.strictEqual(Providers.isAllowedHttps("https://lrclib.net.evil.com/api"), false);
+
+    assert.strictEqual(Providers.isValidContact("listener@example.com"), true);
+    assert.strictEqual(Providers.isValidContact("bad\nemail@example.com"), false);
+    assert.strictEqual(Providers.isValidContact("not-an-email"), false);
+    assert.strictEqual(Providers.isValidIsrc("usug11600976"), true);
+    assert.strictEqual(Providers.isValidIsrc("../etc/passwd"), false);
+
+    const hits = JSON.stringify({
+        hits: [
+            { isrc: "WRONG0000001", title: "Starboy (Remix)", artist: "The Weeknd", album: "Starboy", duration: 230 },
+            { isrc: "usug11600976", title: "Starboy", artist: "The Weeknd, Daft Punk", album: "Starboy", duration: 230 }
+        ]
+    });
+    assert.strictEqual(Providers.matchLrcRedIsrc(hits, "Starboy (Official Video)", "The Weeknd", "Starboy", 231), "USUG11600976");
     assert.strictEqual(Providers._b64DecodeUtf8(Buffer.from("तुम ही हो", "utf8").toString("base64")), "तुम ही हो");
 });
 

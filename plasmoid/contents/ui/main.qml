@@ -205,6 +205,7 @@ PlasmoidItem {
         function onBlocklistChanged() { root.selectBestPlayer(); }
         function onOfflineOnlyChanged() { if (!Plasmoid.configuration.offlineOnly && root.classificationAccepted && !root.hasLyrics) root.startLookup(); }
         function onEnabledProvidersChanged() { if (root.classificationAccepted) root.refreshLyrics(); }
+        function onLrcRedContactChanged() { if (root.classificationAccepted) root.refreshLyrics(); }
         function onGlobalOffsetMsChanged() { root.updateActiveLine(); }
     }
 
@@ -232,18 +233,32 @@ PlasmoidItem {
         return "";
     }
 
+    FontLoader {
+        id: customFontLoader
+        source: {
+            var f = String(Plasmoid.configuration.customFontFile || "").trim();
+            if (!f) return "";
+            if (f.indexOf("file://") === 0) return f;
+            if (f.indexOf("/") === 0) return "file://" + f;
+            return "";
+        }
+    }
+
     readonly property string autoFontFamily: {
         var style = Plasmoid.configuration.fontStyleMode;
         if (style === 1) return root.pickInstalledFont(["SF Pro Rounded", "Nunito", "Quicksand", "Comfortaa", "Varela Round", "M PLUS Rounded 1c", "Noto Sans"]);
         if (style === 2 || style === 6) return root.pickInstalledFont(["New York", "Instrument Serif", "Newsreader", "Playfair Display", "Lora", "Cormorant Garamond", "Source Serif 4", "Noto Serif"]);
         if (style === 3) return "";
         if (style === 5) return root.pickInstalledFont(["Syne", "Sora", "Space Grotesk", "Plus Jakarta Sans", "Poppins", "Montserrat", "Raleway", "Avenir Next", "Inter"]);
-        return root.pickInstalledFont(["SF Pro Display", "Inter Display", "Inter", "Plus Jakarta Sans", "Manrope", "DM Sans", "Outfit", "Geist", "Cantarell", "Noto Sans"]);
+        return root.pickInstalledFont(["SF Pro Display", "SFProDisplay", "SF Pro Text", "SF Pro", "Inter Display", "Inter", "Plus Jakarta Sans", "Manrope", "DM Sans", "Outfit", "Geist", "Cantarell", "Noto Sans"]);
     }
 
     readonly property bool resolvedFontItalic: Plasmoid.configuration.fontStyleMode === 6
 
     readonly property string resolvedFontFamily: {
+        if (customFontLoader.status === FontLoader.Ready && customFontLoader.name.length > 0) {
+            return customFontLoader.name;
+        }
         if (Plasmoid.configuration.fontStyleMode === 4) {
             var custom = String(Plasmoid.configuration.fontFamily || "").trim();
             if (custom.length > 0) return custom;
@@ -458,7 +473,7 @@ PlasmoidItem {
         }
     }
 
-    function evaluateTrack(forceImmediate) {
+    function evaluateTrack(forceImmediate, bypassCache) {
         if (!root.activePlayer || !root.trackTitle) {
             root.classificationAccepted = false;
             return;
@@ -478,10 +493,10 @@ PlasmoidItem {
             return;
         }
 
-        // Check SQLite cache immediately so cached lyrics appear with zero delay.
+        // Check SQLite cache immediately so cached lyrics appear with zero delay (unless refreshing).
         var cached = Cache.load(root.trackKey, Plasmoid.configuration.cacheExpireDays);
         root.trackOffsetMs = cached.offsetMs || 0;
-        if (cached.hit) {
+        if (!bypassCache && cached.hit) {
             if (cached.negative) {
                 root.lookupComplete = true;
                 root.lookupInFlight = false;
@@ -572,14 +587,15 @@ PlasmoidItem {
                 } else if (!hadTransient && !root.hasLyrics) {
                     Cache.saveNegative(key, 3600);
                 }
-            }
+            },
+            { lrcRedContact: Plasmoid.configuration.lrcRedContact }
         );
     }
 
     function refreshLyrics() {
         if (!root.trackTitle) return;
         root.clearLyrics();
-        root.evaluateTrack(true);
+        root.evaluateTrack(true, true);
     }
 
     function setTrackOffset(ms) {

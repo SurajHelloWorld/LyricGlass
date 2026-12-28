@@ -17,7 +17,7 @@ function _db() {
 
 function makeKey(title, artist, album, durSec) {
     return [
-        "v1",
+        "v2",
         String(title || "").trim().toLowerCase(),
         String(artist || "").trim().toLowerCase(),
         String(album || "").trim().toLowerCase(),

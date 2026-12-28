@@ -83,7 +83,7 @@ function normalizeNfc(s) {
 
 function parseTtml(xml, durationSec, preferWordStart, provider) {
     if (!xml || xml.length > MAX_BYTES || /<!DOCTYPE|<!ENTITY/i.test(xml)) return null;
-    var limitMs = durationSec > 0 ? (durationSec + 3) * 1000 : 86403000;
+    var limitMs = durationSec > 0 ? (durationSec + 10) * 1000 : 86410000;
     var pRe = /<(?:tt:)?p\b([^>]*)>([\s\S]*?)<\/(?:tt:)?p>/gi;
     var spanRe = /<(?:tt:)?span\b([^>]*)>([\s\S]*?)<\/(?:tt:)?span>/gi;
     var lines = [];
@@ -165,7 +165,7 @@ function parseTtml(xml, durationSec, preferWordStart, provider) {
         var validWords = [];
         for (var i = 0; i < words.length; ++i) {
             var w = words[i];
-            var end = w.endMs > w.beginMs ? w.endMs : (i + 1 < words.length ? words[i + 1].beginMs : pEnd);
+            var end = w.endMs > w.beginMs ? w.endMs : (i + 1 < words.length ? words[i + 1].beginMs : (pEnd > w.beginMs ? pEnd : w.beginMs + 500));
             var sCh = Math.max(0, Math.min(lineText.length, w.startChar));
             var eCh = Math.max(sCh, Math.min(lineText.length, w.endChar));
             if (w.beginMs >= lineStart && end > w.beginMs && end <= limitMs && eCh > sCh) {

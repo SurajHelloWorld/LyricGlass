@@ -8,6 +8,7 @@
 .import "Parsers.js" as Parsers
 
 var ALLOWED_HOSTS = {
+    "lrc.red": true,
     "api.betterlyrics.org": true,
     "lyrics.kugou.com": true,
     "lrclib.net": true,
@@ -21,6 +22,30 @@ function isAllowedHttps(url) {
     return m !== null && Boolean(ALLOWED_HOSTS[m[1].toLowerCase()]);
 }
 
+function isValidContact(email) {
+    var s = String(email || "").trim();
+    if (!s || s.length > 160 || /[\s\r\n"';()<>]/.test(s)) return false;
+    return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s);
+}
+
+function isValidIsrc(raw) {
+    return /^[A-Za-z]{2}[A-Za-z0-9]{3}\d{7}$/.test(String(raw || "").trim());
+}
+
+function matchLrcRedIsrc(body, title, artist, album, durSec) {
+    var j = JSON.parse(body);
+    var hits = j && j.hits;
+    if (!Array.isArray(hits) || hits.length === 0) return "";
+    var best = "", bestScore = -1;
+    for (var i = 0; i < hits.length && i < 30; ++i) {
+        var r = hits[i];
+        if (!r || !isValidIsrc(r.isrc)) continue;
+        var sc = Matcher.scoreCandidate(title, artist, album, durSec, r.title, r.artist, r.album, r.duration, 6.0);
+        if (sc > bestScore) { bestScore = sc; best = String(r.isrc).trim().toUpperCase(); }
+    }
+    return best;
+}
+
 function cancelTicket(ticket) {
     var list = _activeXhrs[ticket];
     if (!list) return;
@@ -30,11 +55,18 @@ function cancelTicket(ticket) {
     delete _activeXhrs[ticket];
 }
 
-function _get(ticket, url, timeoutMs, cb) {
+function _get(ticket, url, timeoutMs, cb, headers) {
     if (!isAllowedHttps(url)) { cb(false, 0, ""); return; }
     var xhr = new XMLHttpRequest();
     xhr.open("GET", url, true);
     xhr.timeout = timeoutMs || 6500;
+    if (headers && typeof headers === "object") {
+        for (var hk in headers) {
+            if (headers.hasOwnProperty(hk) && headers[hk]) {
+                try { xhr.setRequestHeader(hk, String(headers[hk])); } catch (e) {}
+            }
+        }
+    }
     if (!_activeXhrs[ticket]) _activeXhrs[ticket] = [];
     _activeXhrs[ticket].push(xhr);
     var done = false;
@@ -72,16 +104,18 @@ function _b64DecodeUtf8(str) {
     try { return decodeURIComponent(bytes); } catch (e) { return ""; }
 }
 
-function lookup(ticket, meta, enabledCsv, onPartial, onFinished) {
+function lookup(ticket, meta, enabledCsv, onPartial, onFinished, options) {
     cancelTicket(ticket);
     var title = String(meta.title || "").trim();
     var artist = String(meta.artist || "").trim();
     var album = String(meta.album || "").trim();
     var dur = Math.max(0, Math.round(Number(meta.durationSec || 0)));
+    var opts = options || {};
+    var lrcRedContact = String(opts.lrcRedContact || "").trim();
     if (!title || !artist) { onFinished(ticket, null, false); return; }
 
     var enabled = {};
-    var parts = String(enabledCsv || "betterlyrics,qq,kugou,lrclib,lyricsovh").split(",");
+    var parts = String(enabledCsv || "lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh").split(",");
     for (var i = 0; i < parts.length; ++i) enabled[parts[i].trim().toLowerCase()] = true;
 
     var best = null;
@@ -122,6 +156,29 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished) {
 
     function startPhase1() {
         var jobs = [];
+        // Opt-in LRC.RED word-by-word TTML (identifying User-Agent scoped STRICTLY to lrc.red)
+        if (enabled.lrcred && isValidContact(lrcRedContact)) {
+            var redHeaders = {
+                "User-Agent": "LyricGlass/0.1.0 (https://github.com/SurajHelloWorld/LyricGlass; " + lrcRedContact + ")"
+            };
+            jobs.push({
+                run: function() {
+                    var q = encodeURIComponent((ct || title) + " " + (pa || artist));
+                    _get(ticket, "https://lrc.red/search.json?q=" + q, 6500, function(ok, st, body) {
+                        if (!ok) { doneOne(false, st); return; }
+                        var isrc = "";
+                        try { isrc = matchLrcRedIsrc(body, title, artist, album, dur); } catch (e) {}
+                        if (!isrc) { doneOne(true, st); return; }
+                        _get(ticket, "https://lrc.red/s/" + encodeURIComponent(isrc) + ".ttml", 6500, function(ok2, st2, body2) {
+                            if (ok2) {
+                                try { consider(Parsers.parseTtml(body2, dur, false, "LRC.RED")); } catch (e) {}
+                            }
+                            doneOne(ok2, st2);
+                        }, redHeaders);
+                    }, redHeaders);
+                }
+            });
+        }
         if (enabled.betterlyrics) {
             jobs.push({ url: "https://api.betterlyrics.org/getLyrics?s=" + et + "&a=" + ea + "&al=" + eb + "&d=" + dur,
                         parse: function(b) { var j = JSON.parse(b); return (!j.score || j.score >= 0.80) ? Parsers.parseTtml(j.ttml, dur, true, "Better Lyrics") : null; }});
@@ -141,10 +198,14 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished) {
         if (jobs.length === 0) { startPhase2(); return; }
         outstanding = jobs.length;
         jobs.forEach(function(job) {
-            _get(ticket, job.url, 6500, function(ok, status, body) {
-                if (ok) { try { consider(job.parse(body)); } catch (e) {} }
-                doneOne(ok, status);
-            });
+            if (typeof job.run === "function") {
+                job.run();
+            } else {
+                _get(ticket, job.url, 6500, function(ok, status, body) {
+                    if (ok) { try { consider(job.parse(body)); } catch (e) {} }
+                    doneOne(ok, status);
+                });
+            }
         });
     }
 
@@ -253,5 +314,5 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished) {
 }
 
 if (typeof module !== "undefined") {
-    module.exports = { isAllowedHttps, _b64DecodeUtf8 };
+    module.exports = { isAllowedHttps, isValidContact, isValidIsrc, matchLrcRedIsrc, _b64DecodeUtf8 };
 }

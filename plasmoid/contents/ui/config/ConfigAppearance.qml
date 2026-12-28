@@ -10,6 +10,7 @@ KCM.SimpleKCM {
     property alias cfg_layoutMode: layoutCombo.currentIndex
     property alias cfg_fontStyleMode: fontStyleCombo.currentIndex
     property alias cfg_fontFamily: fontField.text
+    property alias cfg_customFontFile: fontFileField.text
     property alias cfg_fontSize: sizeSpin.value
     property alias cfg_fontWeight: weightCombo.currentWeight
     property alias cfg_letterSpacingTenths: trackingSpin.value
@@ -46,6 +47,13 @@ KCM.SimpleKCM {
         title: i18n("Select Wallpaper Image for Liquid Glass Refraction")
         nameFilters: [i18n("Images (*.png *.jpg *.jpeg *.webp *.avif)")]
         onAccepted: wallpaperField.text = selectedFile.toString()
+    }
+
+    Dialogs.FileDialog {
+        id: fontDialog
+        title: i18n("Select Local Font File (e.g. SF-Pro-Display-Bold.ttf)")
+        nameFilters: [i18n("Font files (*.ttf *.otf *.ttc)")]
+        onAccepted: fontFileField.text = selectedFile.toString()
     }
 
     Kirigami.FormLayout {
@@ -92,7 +100,21 @@ KCM.SimpleKCM {
             id: fontField
             visible: fontStyleCombo.currentIndex === 4
             Kirigami.FormData.label: i18n("Custom font family:")
-            placeholderText: i18n("e.g. Inter, Manrope, Outfit")
+            placeholderText: i18n("e.g. SF Pro Display, Inter, Manrope")
+        }
+        RowLayout {
+            Kirigami.FormData.label: i18n("Local font file:")
+            QQC2.TextField {
+                id: fontFileField
+                Layout.fillWidth: true
+                placeholderText: i18n("Optional .ttf/.otf (e.g. SF-Pro-Display-Bold.ttf)")
+            }
+            QQC2.Button { text: i18n("Browse…"); onClicked: fontDialog.open() }
+            QQC2.Button {
+                icon.name: "edit-clear"
+                visible: fontFileField.text.length > 0
+                onClicked: fontFileField.text = ""
+            }
         }
         QQC2.SpinBox { id: sizeSpin; Kirigami.FormData.label: i18n("Font size (px):"); from: 14; to: 64 }
         QQC2.SpinBox {
