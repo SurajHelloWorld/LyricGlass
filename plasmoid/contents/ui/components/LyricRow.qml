@@ -190,7 +190,7 @@ Item {
     readonly property real depthBlurAmount: {
         if (root.isActive || !root.inactiveDepthBlur || root.reducedEffects || root.isComplexScript) return 0.0;
         if (root.distanceFromActive <= 1) return 0.0;
-        return Math.min(0.45, (root.distanceFromActive - 1) * 0.16);
+        return Math.min(0.38, (root.distanceFromActive - 1) * 0.17);
     }
 
     implicitWidth: parent ? parent.width : 500
@@ -199,14 +199,15 @@ Item {
         root.fontSize * root.scriptLineHeight + 12
     )
 
-    opacity: isActive ? 1.0 : (distanceFromActive === 1 ? root.inactiveOpacity : (distanceFromActive === 2 ? root.inactiveOpacity * 0.56 : root.inactiveOpacity * 0.28))
+    // Apple Music / AMLL opacity ramp — single clean layer (NO double-multiplied dimColor alpha!).
+    opacity: isActive ? 1.0 : (distanceFromActive === 1 ? root.inactiveOpacity : (distanceFromActive === 2 ? root.inactiveOpacity * 0.68 : root.inactiveOpacity * 0.45))
     // Avoid fractional scale on NativeRendering complex scripts so FreeType/HarfBuzz stays razor-sharp!
-    scale: (isActive || root.isComplexScript) ? 1.0 : (distanceFromActive === 1 ? 0.94 : 0.90)
+    scale: (isActive || root.isComplexScript) ? 1.0 : (distanceFromActive === 1 ? 0.95 : 0.91)
     transformOrigin: textAlign === Text.AlignLeft ? Item.Left
                     : textAlign === Text.AlignRight ? Item.Right : Item.Center
 
-    Behavior on opacity { enabled: !root.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutQuint } }
-    Behavior on scale { enabled: !root.reducedMotion; NumberAnimation { duration: 480; easing.type: Easing.OutQuint } }
+    Behavior on opacity { enabled: !root.reducedMotion; NumberAnimation { duration: 400; easing.type: Easing.OutQuint } }
+    Behavior on scale { enabled: !root.reducedMotion; NumberAnimation { duration: 460; easing.type: Easing.OutQuint } }
 
     // Subtle Apple-Music-style depth-of-field blur on distant inactive Latin lines
     layer.enabled: root.depthBlurAmount > 0.01
@@ -216,7 +217,7 @@ Item {
         blurMax: 10
     }
 
-    // === 1. Rich per-word Apple Music Sing renderer (used on active word-synced lines) ===
+    // === 1. Rich per-word Apple Music Sing / AMLL renderer (active word-synced lines) ===
     Column {
         id: wordRowsCol
         visible: root.useWordTokens
@@ -230,8 +231,12 @@ Item {
         spacing: root.script === "urdu" ? 8 : (root.isComplexScript ? 4 : 2)
 
         Repeater {
+            id: rowRepeater
             model: root.wrappedRows
             delegate: Item {
+                id: wrappedRowItem
+                readonly property int rowIdx: index
+                readonly property var rowWords: modelData
                 width: wordRowsCol.width
                 height: innerRow.implicitHeight
 
@@ -244,13 +249,14 @@ Item {
                      : Math.max(0, (parent.width - implicitWidth) * 0.5)
 
                     Repeater {
-                        model: modelData
+                        model: wrappedRowItem.rowWords
                         delegate: WordToken {
                             wordGroup: modelData
                             positionMs: root.positionMs
                             isActiveLine: root.isActive
                             isComplexScript: root.isComplexScript
                             isRtl: root.isRtl
+                            isLastWord: (wrappedRowItem.rowIdx === rowRepeater.count - 1) && (index === wrappedRowItem.rowWords.length - 1)
                             animStyle: root.wordAnimStyle
                             liftEnabled: root.activeWordLift
                             glowEnabled: root.activeWordGlow
@@ -292,7 +298,7 @@ Item {
             wrapMode: Text.WordWrap
             horizontalAlignment: root.textAlign
             lineHeight: root.scriptLineHeight
-            color: Qt.rgba(0, 0, 0, root.isActive ? 0.38 : 0.22)
+            color: Qt.rgba(0, 0, 0, root.isActive ? 0.42 : 0.30)
             font: plainText.font
             renderType: root.effectiveRenderType
         }
@@ -311,7 +317,8 @@ Item {
             wrapMode: Text.WordWrap
             horizontalAlignment: root.textAlign
             lineHeight: root.scriptLineHeight
-            color: root.isActive ? root.textColor : root.dimColor
+            // Use full-alpha textColor here — row opacity alone controls dimming!
+            color: root.textColor
             font.family: root.effectiveFontFamily
             font.pixelSize: root.fontSize
             font.weight: root.effectiveWeight
@@ -319,7 +326,6 @@ Item {
             font.letterSpacing: root.scriptTracking
             font.hintingPreference: root.effectiveHinting
             renderType: root.effectiveRenderType
-            Behavior on color { enabled: !root.reducedMotion; ColorAnimation { duration: 280; easing.type: Easing.OutCubic } }
         }
     }
 

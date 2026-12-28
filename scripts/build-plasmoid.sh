@@ -32,7 +32,7 @@ echo "==> Copying pure-QML plasmoid tree..."
 cp -a "${ROOT_DIR}/plasmoid/." "${STAGE_DIR}/"
 
 echo "==> Baking cross-arch Qt 6 shaders (.qsb) with ${QSB}..."
-for shader in crop kawase_down kawase_up blur_h blur_v liquidglass; do
+for shader in crop kawase_down kawase_up blur_h blur_v liquidglass word_sweep; do
     "${QSB}" --glsl "100 es,120,150" --hlsl 50 --msl 12 \
         -o "${STAGE_DIR}/contents/ui/shaders/${shader}.frag.qsb" \
         "${STAGE_DIR}/contents/ui/shaders/${shader}.frag"

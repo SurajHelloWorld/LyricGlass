@@ -115,8 +115,8 @@ PlasmoidItem {
         return "#ffffff";
     }
 
-    readonly property real resolvedInactiveOpacity: Math.max(0.15, Math.min(0.90, Plasmoid.configuration.inactiveOpacityPct / 100.0))
-    readonly property color resolvedDimColor: Qt.rgba(root.resolvedTextColor.r, root.resolvedTextColor.g, root.resolvedTextColor.b, 0.36)
+    readonly property real resolvedInactiveOpacity: Math.max(0.20, Math.min(0.92, Plasmoid.configuration.inactiveOpacityPct / 100.0))
+    readonly property color resolvedDimColor: Qt.rgba(root.resolvedTextColor.r, root.resolvedTextColor.g, root.resolvedTextColor.b, 0.48)
 
     readonly property bool hasFallbackDisplay: {
         var nb = Plasmoid.configuration.hideBehaviorNoLyrics;
@@ -655,14 +655,14 @@ PlasmoidItem {
         }
 
         var delta = posMs - root.positionMs;
-        if (forceSnap || !root.playing || Math.abs(delta) >= 450 || root.positionMs === 0) {
+        if (forceSnap || !root.playing || Math.abs(delta) >= 350 || root.positionMs === 0) {
             root.anchorPosMs = Math.max(0, posMs);
             root.anchorWallMs = now;
             root.anchorRate = rate;
             root.positionMs = root.anchorPosMs;
-        } else if (Math.abs(delta) >= 40) {
-            // Soft monotonic blend for small MPRIS jitter (never jumps visibly backwards!)
-            var blended = delta < 0 ? (root.positionMs + delta * 0.25) : (root.positionMs + delta * 0.60);
+        } else if (Math.abs(delta) >= 20) {
+            // Soft monotonic blend for MPRIS jitter (tracks tightly without micro-stutter)
+            var blended = delta < 0 ? (root.positionMs + delta * 0.35) : (root.positionMs + delta * 0.72);
             root.anchorPosMs = Math.max(0, blended);
             root.anchorWallMs = now;
             root.anchorRate = rate;
@@ -769,7 +769,7 @@ PlasmoidItem {
     // Gentle drift correction while visible & playing (never polls while hidden/paused).
     Timer {
         id: driftTimer
-        interval: 5000
+        interval: 2500
         repeat: true
         running: root.playing && root.widgetVisible && root.activePlayer !== null
         onTriggered: {
@@ -1087,6 +1087,12 @@ PlasmoidItem {
                     }
 
                     readonly property bool userScrolling: dragging || flicking
+                    property real scrollVel: 0
+                    property real springStiffness: 170
+                    property real springDamping: 28.7
+                    property double lastSpringMs: 0
+                    property bool springActive: false
+
                     property real targetScrollY: {
                         var idx = root.activeLineIndex;
                         if (idx < 0 || idx >= lyricsRepeater.count) return 0;
@@ -1098,24 +1104,80 @@ PlasmoidItem {
                         return Math.max(0, Math.min(maxScroll, desired));
                     }
 
-                    onTargetScrollYChanged: {
-                        if (!userScrolling) {
-                            if (Plasmoid.configuration.reducedMotion || scrollAnim.duration <= 0) {
-                                scrollAnim.stop();
-                                contentY = targetScrollY;
-                            } else {
-                                scrollAnim.to = targetScrollY;
-                                scrollAnim.restart();
-                            }
+                    // AMLL spring policy (base/spring.ts): adapt stiffness/damping to line gap!
+                    function updateSpringPolicy() {
+                        var idx = root.activeLineIndex;
+                        var list = root.lines;
+                        if (idx <= 0 || !list || idx >= list.length) {
+                            springStiffness = 95;
+                            springDamping = 17.5;
+                            return;
+                        }
+                        var gap = Math.abs(Number(list[idx].startMs || 0) - Number(list[idx - 1].startMs || 0));
+                        if (gap > 3200 || Math.abs(targetScrollY - contentY) > height * 1.4) {
+                            // Seek or long instrumental pause: graceful drift
+                            springStiffness = 95;
+                            springDamping = 17.5;
+                            return;
+                        }
+                        var clamped = Math.max(100, Math.min(800, gap));
+                        var ratio = Math.pow(1.0 - (clamped - 100.0) / 700.0, 0.2);
+                        var k = 170.0 + ratio * (220.0 - 170.0);
+                        springStiffness = k;
+                        springDamping = Math.sqrt(k) * 2.2; // slightly overdamped -> silky zero overshoot
+                    }
+
+                    onUserScrollingChanged: {
+                        if (userScrolling) {
+                            springActive = false;
+                            scrollVel = 0;
                         }
                     }
 
-                    NumberAnimation {
-                        id: scrollAnim
-                        target: lyricsFlick
-                        property: "contentY"
-                        duration: Math.max(120, Plasmoid.configuration.scrollDurationMs)
-                        easing.type: Easing.OutQuint
+                    onTargetScrollYChanged: {
+                        if (userScrolling) return;
+                        if (Plasmoid.configuration.reducedMotion || Plasmoid.configuration.scrollDurationMs <= 0) {
+                            springActive = false;
+                            scrollVel = 0;
+                            contentY = targetScrollY;
+                            return;
+                        }
+                        updateSpringPolicy();
+                        if (!springActive) {
+                            lastSpringMs = Date.now();
+                            springActive = true;
+                        }
+                    }
+
+                    FrameAnimation {
+                        id: scrollSpring
+                        running: lyricsFlick.springActive && !lyricsFlick.userScrolling && root.widgetVisible
+                        onTriggered: {
+                            var now = Date.now();
+                            var dt = Math.min(0.05, Math.max(0.001, (now - lyricsFlick.lastSpringMs) / 1000.0));
+                            lyricsFlick.lastSpringMs = now;
+                            var target = lyricsFlick.targetScrollY;
+                            var disp = lyricsFlick.contentY - target;
+                            // Semi-implicit Euler integration (sub-stepped twice for unconditional stability)
+                            var h = dt * 0.5;
+                            var y = lyricsFlick.contentY;
+                            var v = lyricsFlick.scrollVel;
+                            var k = lyricsFlick.springStiffness;
+                            var c = lyricsFlick.springDamping;
+                            for (var s = 0; s < 2; ++s) {
+                                var a = -k * (y - target) - c * v;
+                                v += a * h;
+                                y += v * h;
+                            }
+                            var maxScroll = Math.max(0, lyricsFlick.contentHeight - lyricsFlick.height);
+                            lyricsFlick.contentY = Math.max(0, Math.min(maxScroll, y));
+                            lyricsFlick.scrollVel = v;
+                            if (Math.abs(disp) < 0.4 && Math.abs(v) < 2.0) {
+                                lyricsFlick.contentY = target;
+                                lyricsFlick.scrollVel = 0;
+                                lyricsFlick.springActive = false;
+                            }
+                        }
                     }
 
                     Column {
