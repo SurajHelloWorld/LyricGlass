@@ -12,6 +12,7 @@ KCM.SimpleKCM {
     property alias cfg_fontFamily: fontField.text
     property alias cfg_fontSize: sizeSpin.value
     property alias cfg_fontWeight: weightCombo.currentWeight
+    property alias cfg_letterSpacingTenths: trackingSpin.value
     property alias cfg_textAlignment: alignCombo.currentIndex
     property alias cfg_compactShowNextLine: compactNextCheck.checked
     property alias cfg_compactUseGlass: compactGlassCheck.checked
@@ -82,7 +83,9 @@ KCM.SimpleKCM {
                 i18n("Rounded Soft (SF Rounded / Nunito / Quicksand)"),
                 i18n("Editorial Serif (Newsreader / Lora / Playfair)"),
                 i18n("System Default"),
-                i18n("Custom Font")
+                i18n("Custom Font"),
+                i18n("Stylized Display (Syne / Sora / Space Grotesk)"),
+                i18n("Editorial Italic Serif (Album Liner Notes)")
             ]
         }
         QQC2.TextField {
@@ -92,6 +95,11 @@ KCM.SimpleKCM {
             placeholderText: i18n("e.g. Inter, Manrope, Outfit")
         }
         QQC2.SpinBox { id: sizeSpin; Kirigami.FormData.label: i18n("Font size (px):"); from: 14; to: 64 }
+        QQC2.SpinBox {
+            id: trackingSpin
+            Kirigami.FormData.label: i18n("Letter spacing (×0.1 px):")
+            from: -20; to: 40; stepSize: 1
+        }
         QQC2.ComboBox {
             id: weightCombo
             Kirigami.FormData.label: i18n("Font weight:")
@@ -118,7 +126,7 @@ KCM.SimpleKCM {
             wrapMode: Text.Wrap
             opacity: 0.72
             font.pixelSize: 11
-            text: i18n("Hindi (Devanagari), Punjabi (Gurmukhi), and Urdu automatically switch to native shaping (Text.NativeRendering) and installed Noto/native script fonts for crisp, un-jumbled ligatures.")
+            text: i18n("Hindi (Devanagari), Punjabi (Gurmukhi), and Urdu automatically use native shaping (Text.NativeRendering), dedicated installed script fonts, and zero letter-spacing adjustment.")
         }
 
         Kirigami.Separator { Kirigami.FormData.isSection: true; Kirigami.FormData.label: i18n("Color Palette") }

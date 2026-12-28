@@ -235,10 +235,13 @@ PlasmoidItem {
     readonly property string autoFontFamily: {
         var style = Plasmoid.configuration.fontStyleMode;
         if (style === 1) return root.pickInstalledFont(["SF Pro Rounded", "Nunito", "Quicksand", "Comfortaa", "Varela Round", "M PLUS Rounded 1c", "Noto Sans"]);
-        if (style === 2) return root.pickInstalledFont(["New York", "Instrument Serif", "Newsreader", "Playfair Display", "Lora", "Source Serif 4", "Noto Serif"]);
+        if (style === 2 || style === 6) return root.pickInstalledFont(["New York", "Instrument Serif", "Newsreader", "Playfair Display", "Lora", "Cormorant Garamond", "Source Serif 4", "Noto Serif"]);
         if (style === 3) return "";
+        if (style === 5) return root.pickInstalledFont(["Syne", "Sora", "Space Grotesk", "Plus Jakarta Sans", "Poppins", "Montserrat", "Raleway", "Avenir Next", "Inter"]);
         return root.pickInstalledFont(["SF Pro Display", "Inter Display", "Inter", "Plus Jakarta Sans", "Manrope", "DM Sans", "Outfit", "Geist", "Cantarell", "Noto Sans"]);
     }
+
+    readonly property bool resolvedFontItalic: Plasmoid.configuration.fontStyleMode === 6
 
     readonly property string resolvedFontFamily: {
         if (Plasmoid.configuration.fontStyleMode === 4) {
@@ -865,13 +868,20 @@ PlasmoidItem {
                     isActive: true
                     distanceFromActive: 0
                     wordHighlightEnabled: Plasmoid.configuration.wordHighlightEnabled
+                    wordAnimStyle: Plasmoid.configuration.wordAnimStyle
+                    activeWordLift: Plasmoid.configuration.activeWordLift
+                    activeWordGlow: Plasmoid.configuration.activeWordGlow
+                    inactiveDepthBlur: false
                     showShadow: Plasmoid.configuration.showTextShadow
                     fontFamily: root.resolvedFontFamily
+                    fontItalic: root.resolvedFontItalic
+                    customLetterSpacing: Plasmoid.configuration.letterSpacingTenths / 10.0
                     devanagariFont: root.devanagariFont
                     gurmukhiFont: root.gurmukhiFont
                     urduFont: root.urduFont
                     textColor: root.resolvedTextColor
                     dimColor: root.resolvedDimColor
+                    accentColor: root.resolvedAccentColor
                     inactiveOpacity: root.resolvedInactiveOpacity
                     fontSize: Math.max(16, Math.min(28, Plasmoid.configuration.fontSize - 4))
                     fontWeight: Plasmoid.configuration.fontWeight
@@ -879,6 +889,7 @@ PlasmoidItem {
                              : Plasmoid.configuration.textAlignment === 2 ? Text.AlignRight
                              : Text.AlignHCenter
                     reducedMotion: Plasmoid.configuration.reducedMotion
+                    reducedEffects: Plasmoid.configuration.reducedEffects
                     onClicked: function(ms) { root.seekToMs(ms); }
                 }
 
@@ -1067,7 +1078,7 @@ PlasmoidItem {
                         width: lyricsFlick.width
                         topPadding: Math.max(24, lyricsFlick.height * 0.36)
                         bottomPadding: Math.max(24, lyricsFlick.height * 0.36)
-                        spacing: fullRoot.isExpanded ? 16 : 12
+                        spacing: fullRoot.isExpanded ? 18 : 14
 
                         Repeater {
                             id: lyricsRepeater
@@ -1081,13 +1092,20 @@ PlasmoidItem {
                                 isActive: index === root.activeLineIndex
                                 distanceFromActive: Math.abs(index - Math.max(0, root.activeLineIndex))
                                 wordHighlightEnabled: Plasmoid.configuration.wordHighlightEnabled
+                                wordAnimStyle: Plasmoid.configuration.wordAnimStyle
+                                activeWordLift: Plasmoid.configuration.activeWordLift
+                                activeWordGlow: Plasmoid.configuration.activeWordGlow
+                                inactiveDepthBlur: Plasmoid.configuration.inactiveDepthBlur
                                 showShadow: Plasmoid.configuration.showTextShadow
                                 fontFamily: root.resolvedFontFamily
+                                fontItalic: root.resolvedFontItalic
+                                customLetterSpacing: Plasmoid.configuration.letterSpacingTenths / 10.0
                                 devanagariFont: root.devanagariFont
                                 gurmukhiFont: root.gurmukhiFont
                                 urduFont: root.urduFont
                                 textColor: root.resolvedTextColor
                                 dimColor: root.resolvedDimColor
+                                accentColor: root.resolvedAccentColor
                                 inactiveOpacity: root.resolvedInactiveOpacity
                                 fontSize: Plasmoid.configuration.fontSize
                                 fontWeight: Plasmoid.configuration.fontWeight
@@ -1095,6 +1113,7 @@ PlasmoidItem {
                                          : Plasmoid.configuration.textAlignment === 2 ? Text.AlignRight
                                          : Text.AlignHCenter
                                 reducedMotion: Plasmoid.configuration.reducedMotion
+                                reducedEffects: Plasmoid.configuration.reducedEffects
                                 onClicked: function(ms) { root.seekToMs(ms); }
                             }
                         }

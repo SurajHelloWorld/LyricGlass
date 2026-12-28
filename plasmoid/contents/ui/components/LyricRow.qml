@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SurajHelloWorld
-// High-craft, HarfBuzz-safe synchronized lyric row.
-//   - Text.NativeRendering + native script font families for Hindi (Devanagari),
-//     Punjabi (Gurmukhi), Urdu (Nastaliq/Naskh), Bengali, Tamil, Telugu, etc.
-//     (fixes clipped matras, broken conjuncts & jumbled SDF glyphs!)
-//   - Distance-field QtRendering + PreferNoHinting for crisp animated Latin scaling
-//   - Soft diffused shadow (zero pixelated Text.Raised)
-//   - Pixel-accurate contentWidth-aligned karaoke sweep weighted by character span
+// High-craft, HarfBuzz-safe synchronized lyric row with true per-word
+// Apple Music Sing rendering (via WordToken.qml):
+//   - Groups TTML syllable spans into seamless visual words (no fake spaces!)
+//   - Wraps words into Left / Center / Right aligned Rows (LTR & RTL Urdu!)
+//   - Soft depth-of-field blur on distant Latin lines (keeps Indic/Urdu crisp)
+//   - Never fabricates word timings when only line-level LRC / plain text exists
 import QtQuick
+import QtQuick.Effects
 
 Item {
     id: root
@@ -16,8 +16,14 @@ Item {
     property bool isActive: false
     property int distanceFromActive: 1
     property bool wordHighlightEnabled: true
+    property int wordAnimStyle: 0            // 0 = Apple Sing Fluid, 1 = Editorial Fade, 2 = Luminous Sweep
+    property bool activeWordLift: true
+    property bool activeWordGlow: true
+    property bool inactiveDepthBlur: true
     property bool showShadow: true
     property string fontFamily: ""
+    property bool fontItalic: false
+    property real customLetterSpacing: -0.3
     property string devanagariFont: ""
     property string gurmukhiFont: ""
     property string urduFont: ""
@@ -25,9 +31,11 @@ Item {
     property int fontWeight: Font.DemiBold
     property int textAlign: Text.AlignHCenter
     property color textColor: "#ffffff"
-    property color dimColor: Qt.rgba(1.0, 1.0, 1.0, 0.36)
-    property real inactiveOpacity: 0.48
+    property color dimColor: Qt.rgba(1.0, 1.0, 1.0, 0.34)
+    property color accentColor: "#ffffff"
+    property real inactiveOpacity: 0.44
     property bool reducedMotion: false
+    property bool reducedEffects: false
 
     signal clicked(var startMs)
 
@@ -43,9 +51,10 @@ Item {
     }
     readonly property bool isComplexScript: root.script !== "latin"
     readonly property bool hasWords: Array.isArray(lineData.words) && lineData.words.length > 0
-    readonly property bool isWrapped: baseText.lineCount > 1
 
-    // Pick a dedicated native font for Indic/Urdu scripts so HarfBuzz never picks a broken fallback.
+    // Use rich per-word WordToken flow whenever word timestamps exist & are enabled
+    readonly property bool useWordTokens: root.hasWords && root.wordHighlightEnabled && root.isActive && root.wordGroups.length > 0
+
     readonly property string effectiveFontFamily: {
         if (root.script === "devanagari" && root.devanagariFont.length > 0) return root.devanagariFont;
         if (root.script === "gurmukhi" && root.gurmukhiFont.length > 0) return root.gurmukhiFont;
@@ -53,12 +62,12 @@ Item {
         return root.fontFamily;
     }
 
-    // NativeRendering uses HarfBuzz/FreeType directly — crucial for crisp, un-jumbled Hindi/Urdu/Indic shaping!
     readonly property int effectiveRenderType: root.isComplexScript ? Text.NativeRendering : Text.QtRendering
     readonly property int effectiveHinting: root.isComplexScript ? Font.PreferDefaultHinting : Font.PreferNoHinting
     readonly property int effectiveWeight: root.isComplexScript
         ? (root.isActive ? Font.DemiBold : Font.Normal)
         : (root.isActive ? root.fontWeight : Font.Medium)
+    readonly property bool effectiveItalic: root.isComplexScript ? false : root.fontItalic
 
     readonly property string displayText: root.isRtl && root.rawText.length > 0
         ? ("\u200F" + root.rawText)
@@ -70,124 +79,147 @@ Item {
         return 1.18;
     }
 
-    // Never apply negative letter-spacing to Devanagari, Gurmukhi, Arabic, or Urdu (breaks shaping!).
-    readonly property real scriptTracking: root.isComplexScript ? 0.0 : (root.isActive ? -0.35 : -0.15)
+    // Never apply non-zero letter-spacing to Devanagari, Gurmukhi, Arabic, or Urdu (breaks shaping!).
+    readonly property real scriptTracking: root.isComplexScript ? 0.0 : root.customLetterSpacing
 
-    // Quantized word sweep state for wrapped Latin lyrics so StyledText never thrashes glyph shaping at 60-144 Hz.
-    readonly property string wrappedKey: {
-        if (!isActive || !hasWords || !wordHighlightEnabled || !isWrapped || isComplexScript) return "";
-        var words = lineData.words;
-        var parts = [];
-        for (var i = 0; i < words.length; ++i) {
-            var w = words[i];
-            var q = 0;
-            if (positionMs >= w.endMs) q = 10;
-            else if (positionMs > w.beginMs) q = Math.round(((positionMs - w.beginMs) / Math.max(1, w.endMs - w.beginMs)) * 10);
-            parts.push(q);
-        }
-        return parts.join(",");
-    }
-
-    function escapeHtml(s) {
-        return String(s)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#39;");
-    }
-
-    function hexWithAlpha(c, alpha) {
-        var r = Math.round(c.r * 255).toString(16).padStart(2, "0");
-        var g = Math.round(c.g * 255).toString(16).padStart(2, "0");
-        var b = Math.round(c.b * 255).toString(16).padStart(2, "0");
-        var a = Math.round(Math.max(0, Math.min(1, alpha)) * 255).toString(16).padStart(2, "0");
-        return "#" + a + r + g + b;
-    }
-
-    readonly property string wrappedMarkup: {
-        if (!root.wrappedKey) return "";
+    // Merge consecutive TTML syllable spans with NO whitespace between them into seamless visual words.
+    readonly property var wordGroups: {
+        if (!root.hasWords || !root.rawText) return [];
         var txt = root.rawText;
         var words = lineData.words;
-        var steps = root.wrappedKey.split(",");
-        var out = "";
-        var cursor = 0;
+        var groups = [];
+        var cur = null;
+        var prevEndChar = -1;
+
         for (var i = 0; i < words.length; ++i) {
             var w = words[i];
-            if (w.startChar > cursor) out += escapeHtml(txt.substring(cursor, w.startChar));
-            var frac = Number(steps[i] || 0) / 10.0;
-            var alpha = 0.36 + 0.64 * frac;
-            var seg = txt.substring(w.startChar, w.endChar);
-            out += '<font color="' + hexWithAlpha(root.textColor, alpha) + '">' + escapeHtml(seg) + '</font>';
-            cursor = w.endChar;
+            var s = Math.max(0, Math.min(txt.length, Number(w.startChar || 0)));
+            var e = Math.max(s, Math.min(txt.length, Number(w.endChar || s)));
+            if (e <= s) continue;
+            var rawPiece = txt.substring(s, e);
+            var trimPiece = rawPiece.trim();
+            if (!trimPiece) { prevEndChar = e; continue; }
+
+            var leadWs = rawPiece.length - rawPiece.replace(/^\s+/, "").length;
+            var trailWs = rawPiece.length - rawPiece.replace(/\s+$/, "").length;
+            var realS = s + leadWs;
+            var realE = e - trailWs;
+            if (realE <= realS) continue;
+
+            var gap = (prevEndChar >= 0 && realS > prevEndChar) ? txt.substring(prevEndChar, realS) : "";
+            var joinsPrev = cur !== null && prevEndChar >= 0 && (gap.length === 0 || !/\s/.test(gap));
+
+            var wb = Number(w.beginMs || 0);
+            var we = Math.max(wb + 1, Number(w.endMs || (wb + 300)));
+
+            if (joinsPrev) {
+                var newText = txt.substring(cur.startChar, realE);
+                cur.text = newText;
+                cur.endChar = realE;
+                cur.endMs = Math.max(cur.endMs, we);
+                cur._rawSegs.push({ s: realS - cur.startChar, e: realE - cur.startChar, beginMs: wb, endMs: we });
+            } else {
+                cur = {
+                    text: txt.substring(realS, realE),
+                    startChar: realS,
+                    endChar: realE,
+                    beginMs: wb,
+                    endMs: we,
+                    _rawSegs: [{ s: 0, e: realE - realS, beginMs: wb, endMs: we }]
+                };
+                groups.push(cur);
+            }
+            prevEndChar = e;
         }
-        if (cursor < txt.length) out += escapeHtml(txt.substring(cursor));
-        return out;
+
+        // Convert raw char spans inside each word into normalized [0..1] syllable fill fractions.
+        for (var g = 0; g < groups.length; ++g) {
+            var grp = groups[g];
+            var totalLen = Math.max(1, grp.text.length);
+            var segs = [];
+            for (var k = 0; k < grp._rawSegs.length; ++k) {
+                var rs = grp._rawSegs[k];
+                segs.push({
+                    beginMs: rs.beginMs,
+                    endMs: rs.endMs,
+                    startFrac: Math.max(0, Math.min(1, rs.s / totalLen)),
+                    endFrac: Math.max(0, Math.min(1, rs.e / totalLen))
+                });
+            }
+            grp.segs = segs;
+            delete grp._rawSegs;
+        }
+        return groups;
     }
 
-    // Character-weighted sweep progress so short words ("I") & long words ("beautifully") move naturally.
-    readonly property real lineProgress: {
-        if (!hasWords || !isActive || positionMs < 0) return 0.0;
-        var words = lineData.words;
-        var totalChars = Math.max(1, root.rawText.length);
-        var last = words[words.length - 1];
-        if (positionMs >= last.endMs) return 1.0;
-        for (var i = 0; i < words.length; ++i) {
-            var w = words[i];
-            if (positionMs < w.beginMs) return Math.max(0, Math.min(1, w.startChar / totalChars));
-            if (positionMs <= w.endMs) {
-                var frac = (positionMs - w.beginMs) / Math.max(1, w.endMs - w.beginMs);
-                var charPos = w.startChar + frac * Math.max(1, w.endChar - w.startChar);
-                return Math.max(0, Math.min(1, charPos / totalChars));
+    FontMetrics {
+        id: fm
+        font.family: root.effectiveFontFamily
+        font.pixelSize: root.fontSize
+        font.weight: root.effectiveWeight
+        font.italic: root.effectiveItalic
+        font.letterSpacing: root.scriptTracking
+    }
+
+    readonly property real wordSpacePx: Math.max(Math.round(root.fontSize * (root.isComplexScript ? 0.30 : 0.25)), Math.round(fm.advanceWidth(" ")))
+
+    // Greedy line wrapper producing perfectly aligned Row arrays (fixes Flow centering & RTL order!).
+    readonly property var wrappedRows: {
+        if (!root.useWordTokens) return [];
+        var maxW = Math.max(140, root.width - 28);
+        var rows = [];
+        var curRow = [];
+        var curW = 0;
+        var sp = root.wordSpacePx;
+        for (var i = 0; i < root.wordGroups.length; ++i) {
+            var wg = root.wordGroups[i];
+            var wPx = Math.ceil(fm.advanceWidth(wg.text)) + 4;
+            if (curRow.length > 0 && curW + sp + wPx > maxW) {
+                rows.push(curRow);
+                curRow = [wg];
+                curW = wPx;
+            } else {
+                curW += (curRow.length > 0 ? sp : 0) + wPx;
+                curRow.push(wg);
             }
         }
-        return 1.0;
+        if (curRow.length > 0) rows.push(curRow);
+        return rows;
     }
 
-    readonly property real renderedWidth: Math.min(baseText.width, Math.max(1, baseText.contentWidth))
-    readonly property real renderedLeft: {
-        if (root.textAlign === Text.AlignLeft) return baseText.x;
-        if (root.textAlign === Text.AlignRight) return baseText.x + (baseText.width - root.renderedWidth);
-        return baseText.x + (baseText.width - root.renderedWidth) * 0.5;
+    readonly property real depthBlurAmount: {
+        if (root.isActive || !root.inactiveDepthBlur || root.reducedEffects || root.isComplexScript) return 0.0;
+        if (root.distanceFromActive <= 1) return 0.0;
+        return Math.min(0.45, (root.distanceFromActive - 1) * 0.16);
     }
-
-    // Use crisp full-line cross-fade for complex Indic/RTL scripts if clip-sweeping would slice mid-matra;
-    // keep silky clip sweep for Latin single-line word-synced tracks (and RTL/Indic when single-line word-synced).
-    readonly property bool useClipSweep: root.isActive && root.hasWords && root.wordHighlightEnabled && !root.isWrapped && !root.isComplexScript
-    readonly property bool useWrappedMarkup: root.wrappedKey.length > 0
 
     implicitWidth: parent ? parent.width : 500
-    implicitHeight: Math.max(baseText.implicitHeight + 14, root.fontSize * root.scriptLineHeight + 12)
+    implicitHeight: Math.max(
+        (root.useWordTokens ? wordRowsCol.implicitHeight : plainText.implicitHeight) + 14,
+        root.fontSize * root.scriptLineHeight + 12
+    )
 
-    opacity: isActive ? 1.0 : (distanceFromActive === 1 ? root.inactiveOpacity : (distanceFromActive === 2 ? root.inactiveOpacity * 0.58 : root.inactiveOpacity * 0.30))
+    opacity: isActive ? 1.0 : (distanceFromActive === 1 ? root.inactiveOpacity : (distanceFromActive === 2 ? root.inactiveOpacity * 0.56 : root.inactiveOpacity * 0.28))
     // Avoid fractional scale on NativeRendering complex scripts so FreeType/HarfBuzz stays razor-sharp!
     scale: (isActive || root.isComplexScript) ? 1.0 : (distanceFromActive === 1 ? 0.94 : 0.90)
     transformOrigin: textAlign === Text.AlignLeft ? Item.Left
                     : textAlign === Text.AlignRight ? Item.Right : Item.Center
 
-    Behavior on opacity { enabled: !root.reducedMotion; NumberAnimation { duration: 400; easing.type: Easing.OutQuint } }
-    Behavior on scale { enabled: !root.reducedMotion; NumberAnimation { duration: 440; easing.type: Easing.OutQuint } }
+    Behavior on opacity { enabled: !root.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutQuint } }
+    Behavior on scale { enabled: !root.reducedMotion; NumberAnimation { duration: 480; easing.type: Easing.OutQuint } }
 
-    // Soft diffused drop shadow layer (clean, never pixelated like Text.Raised).
-    Text {
-        visible: root.showShadow && root.rawText.length > 0
-        x: baseText.x
-        y: baseText.y + 1.5
-        width: baseText.width
-        height: baseText.height
-        text: root.displayText
-        textFormat: Text.PlainText
-        wrapMode: Text.WordWrap
-        horizontalAlignment: root.textAlign
-        lineHeight: root.scriptLineHeight
-        color: Qt.rgba(0, 0, 0, root.isActive ? 0.38 : 0.22)
-        font: baseText.font
-        renderType: root.effectiveRenderType
+    // Subtle Apple-Music-style depth-of-field blur on distant inactive Latin lines
+    layer.enabled: root.depthBlurAmount > 0.01
+    layer.effect: MultiEffect {
+        blurEnabled: true
+        blur: root.depthBlurAmount
+        blurMax: 10
     }
 
-    // Base text (PlainText preserves HarfBuzz shaping for Devanagari, Gurmukhi & Urdu).
-    Text {
-        id: baseText
+    // === 1. Rich per-word Apple Music Sing renderer (used on active word-synced lines) ===
+    Column {
+        id: wordRowsCol
+        visible: root.useWordTokens
         anchors {
             left: parent.left
             right: parent.right
@@ -195,42 +227,99 @@ Item {
             leftMargin: 10
             rightMargin: 10
         }
-        text: root.useWrappedMarkup ? root.wrappedMarkup : root.displayText
-        textFormat: root.useWrappedMarkup ? Text.StyledText : Text.PlainText
-        wrapMode: Text.WordWrap
-        horizontalAlignment: root.textAlign
-        lineHeight: root.scriptLineHeight
-        color: (root.isActive && !root.useClipSweep && !root.useWrappedMarkup) ? root.textColor : root.dimColor
-        font.family: root.effectiveFontFamily
-        font.pixelSize: root.fontSize
-        font.weight: root.effectiveWeight
-        font.letterSpacing: root.scriptTracking
-        font.hintingPreference: root.effectiveHinting
-        renderType: root.effectiveRenderType
-        Behavior on color { enabled: !root.reducedMotion; ColorAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        spacing: root.script === "urdu" ? 8 : (root.isComplexScript ? 4 : 2)
+
+        Repeater {
+            model: root.wrappedRows
+            delegate: Item {
+                width: wordRowsCol.width
+                height: innerRow.implicitHeight
+
+                Row {
+                    id: innerRow
+                    layoutDirection: root.isRtl ? Qt.RightToLeft : Qt.LeftToRight
+                    spacing: root.wordSpacePx
+                    x: root.textAlign === Text.AlignLeft ? 0
+                     : root.textAlign === Text.AlignRight ? Math.max(0, parent.width - implicitWidth)
+                     : Math.max(0, (parent.width - implicitWidth) * 0.5)
+
+                    Repeater {
+                        model: modelData
+                        delegate: WordToken {
+                            wordGroup: modelData
+                            positionMs: root.positionMs
+                            isActiveLine: root.isActive
+                            isComplexScript: root.isComplexScript
+                            isRtl: root.isRtl
+                            animStyle: root.wordAnimStyle
+                            liftEnabled: root.activeWordLift
+                            glowEnabled: root.activeWordGlow
+                            showShadow: root.showShadow
+                            reducedMotion: root.reducedMotion
+                            reducedEffects: root.reducedEffects
+                            fontFamily: root.effectiveFontFamily
+                            fontSize: root.fontSize
+                            fontWeight: root.effectiveWeight
+                            fontItalic: root.effectiveItalic
+                            letterSpacing: root.scriptTracking
+                            renderType: root.effectiveRenderType
+                            hintingPreference: root.effectiveHinting
+                            lineHeight: root.scriptLineHeight
+                            textColor: root.textColor
+                            dimColor: root.dimColor
+                            accentColor: root.accentColor
+                        }
+                    }
+                }
+            }
+        }
     }
 
-    // Pixel-accurate progressive dual-layer clipped sweep for single-line Latin word-synced lyrics.
+    // === 2. Clean PlainText renderer (inactive lines + line-synced LRC / plain lyrics) ===
     Item {
-        id: sweepClip
-        visible: root.useClipSweep
-        clip: true
-        anchors { top: baseText.top; bottom: baseText.bottom }
-        x: root.renderedLeft
-        width: Math.max(0, root.renderedWidth * root.lineProgress)
+        visible: !root.useWordTokens
+        anchors.fill: parent
 
+        // Soft diffused shadow (never pixelated Text.Raised)
         Text {
-            x: baseText.x - sweepClip.x
-            width: baseText.width
-            height: baseText.height
+            visible: root.showShadow && root.rawText.length > 0
+            x: plainText.x
+            y: plainText.y + 1.5
+            width: plainText.width
+            height: plainText.height
             text: root.displayText
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             horizontalAlignment: root.textAlign
             lineHeight: root.scriptLineHeight
-            color: root.textColor
-            font: baseText.font
+            color: Qt.rgba(0, 0, 0, root.isActive ? 0.38 : 0.22)
+            font: plainText.font
             renderType: root.effectiveRenderType
+        }
+
+        Text {
+            id: plainText
+            anchors {
+                left: parent.left
+                right: parent.right
+                verticalCenter: parent.verticalCenter
+                leftMargin: 10
+                rightMargin: 10
+            }
+            text: root.displayText
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            horizontalAlignment: root.textAlign
+            lineHeight: root.scriptLineHeight
+            color: root.isActive ? root.textColor : root.dimColor
+            font.family: root.effectiveFontFamily
+            font.pixelSize: root.fontSize
+            font.weight: root.effectiveWeight
+            font.italic: root.effectiveItalic
+            font.letterSpacing: root.scriptTracking
+            font.hintingPreference: root.effectiveHinting
+            renderType: root.effectiveRenderType
+            Behavior on color { enabled: !root.reducedMotion; ColorAnimation { duration: 280; easing.type: Easing.OutCubic } }
         }
     }
 
