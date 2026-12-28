@@ -1,5 +1,5 @@
 Name:           lyricglass
-Version:        0.1.0
+Version:        1.0.0
 Release:        1%{?dist}
 Summary:        Native KDE Plasma 6 synchronized lyrics widget with Liquid Glass optics
 
@@ -23,8 +23,8 @@ Requires:       kf6-kwallet
 %description
 LyricGlass is a standalone, open-source KDE Plasma 6 desktop widget that
 displays animated, word-synchronized song lyrics from MPRIS2-compatible music
-players and web browsers, with real SDF Liquid Glass optics, intelligent music
-detection, and privacy-focused out-of-process network isolation.
+players and web browsers, with real Liquid Glass optics, intelligent music
+detection, and privacy-focused network isolation.
 
 %prep
 %autosetup
@@ -41,11 +41,14 @@ detection, and privacy-focused out-of-process network isolation.
 
 %files
 %license COPYING
-%doc README.md NOTICE.md
+%doc README.md NOTICE.md CHANGELOG.md
 %{_libexecdir}/lyricglass-helper
 %{_libdir}/qt6/qml/io/github/SurajHelloWorld/LyricGlass/
 %{_datadir}/plasma/plasmoids/io.github.SurajHelloWorld.LyricGlass/
 
 %changelog
+* Mon Dec 28 2026 SurajHelloWorld - 1.0.0-1
+- First stable release: Dual Kawase / Gaussian Liquid Glass optics, LRC.RED default word-by-word TTML, GPU word_sweep shader, adaptive spring scroll, custom local TTF/OTF FontLoader, and distro-independent .plasmoid package
+
 * Sun Dec 27 2026 SurajHelloWorld - 0.1.0-1
 - Initial Phase 3 native KDE Plasma 6 widget and isolated lyrics helper

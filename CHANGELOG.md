@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to **LyricGlass** are documented in this file.
+
+## [1.0.0] — 2026-12-28
+
+First stable release of **LyricGlass** (`io.github.SurajHelloWorld.LyricGlass`), a standalone KDE Plasma 6 synchronized lyrics widget with genuine Liquid Glass optics and word-by-word lyrics.
+
+### Highlights
+- **Pure-QML KDE Store `.plasmoid` (Primary Edition):** Zero C++, zero KWallet prompts, distro-independent across KDE Plasma 6.0+ (including SteamOS, Bazzite, Fedora Kinoite, Aeon), packaged with 7 pre-baked cross-arch `.qsb` shaders.
+- **Liquid Glass Pipeline:** Multi-pass Dual Kawase (1–6 levels) and Full-Res Gaussian blur with Snell-on-a-dome superellipse refraction, chromatic edge dispersion, specular highlights, brightness/saturation/contrast sliders, wake recovery (`ResumeWatcher.qml`), and auto-enabled real-time refraction for video/animated wallpaper plugins.
+- **Word-by-Word Lyrics by Default:** `LRC.RED` enabled out of the box in Phase 0 using LyricGlass's identifying `User-Agent` (no account or email required; optional contact email supported), ranking up to 3 ISRCs so word-timed official soundtracks beat line-only compilation re-uploads. Graceful fallback to Better Lyrics (TTML), QQ Music (QRC), KuGou, LRCLIB, and lyrics.ovh.
+- **GPU Gradient Word-Sweep Shader:** Pre-baked `word_sweep.frag.qsb` renders smoothstep progressive highlighting for LTR (English, Hindi, Punjabi) and RTL (Urdu) scripts without breaking HarfBuzz shaping, with strict ascending `smoothstep` bounds for AMD/Intel/Mesa compatibility.
+- **Apple Music–Inspired Motion & Legibility:** Adaptive interval-aware critically-damped physical spring scrolling driven by `FrameAnimation`, ease-out word float, asymmetric emphasis curve, subtle halo bloom, distance depth-of-field blur, and a clean single-layer inactive opacity ramp (fixing double-multiplied alpha).
+- **4 Distinct Layouts & Panel Mode:** Floating, Liquid Glass, Compact bar (1–2 lines), Expanded card (bounded rounded artwork, interactive progress bar, transport controls), and single-line KDE panel mode.
+- **Typography & Localization:** 7 style presets, local `.ttf`/`.otf` `FontLoader` picker (no proprietary fonts bundled), NFC normalization, and automatic Devanagari / Gurmukhi / Nastaliq Urdu font probing with `NativeRendering`.
+- **Smart Matching & Sync:** Bollywood multi-artist credit matching, strict recording-variant guards (`Live`/`Remix`/`Acoustic`/`Slowed`), depth-tracking TTML scanner skipping nested `x-bg` spans cleanly, `v3` SQLite cache preserving user sync offsets, silent background upgrade from cached line-only to word-synced lyrics, and 2.5 s drift damping.
+- **Release Infrastructure:** Automated GitHub Actions CI across Ubuntu, Fedora, and Arch Linux, plus automated tagged release workflow (`.github/workflows/release.yml`).
+- **Optional Native C++ Edition:** Includes out-of-process `lyricglass-helper`, TagLib embedded lyrics, local `.lrc` sidecars, NetEase YRC, optional `KF6::Wallet`, and Fedora RPM spec (`packaging/lyricglass.spec`).

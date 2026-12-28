@@ -16,7 +16,7 @@ LyricGlass studies and adapts lyrics retrieval, parsing, recording-matching, and
 
 No API keys, personal emails, or proprietary lyrics are bundled in this repository. Users who enable online providers agree to each provider's terms:
 
-- **[lrc.red](https://lrc.red)** — optional direct TTML provider (requires user-supplied contact email and application link in `User-Agent`).
+- **[lrc.red](https://lrc.red)** — default primary TTML provider (uses LyricGlass's identifying `User-Agent` header; optional user-supplied contact email supported).
 - **[Better Lyrics](https://docs.betterlyrics.org/)** — TTML & gateway endpoints.
 - **[LRCLIB](https://lrclib.net/)** — open synchronized & plain lyrics database.
 - **NetEase Cloud Music**, **KuGou**, and **[lyrics.ovh](https://lyricsovh.docs.apiary.io/)** — optional public endpoints.

@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Qt 6 Shader Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qt6-base-dev qt6-declarative-dev qt6-shadertools-dev
+
+      - name: Run Pure-QML JS Unit Tests
+        run: node tests/test_js_modules.js
+
+      - name: Verify QML Syntax
+        run: |
+          if /usr/lib/qt6/bin/qmllint --bare \
+              plasmoid/contents/config/config.qml \
+              plasmoid/contents/ui/main.qml \
+              plasmoid/contents/ui/components/*.qml \
+              plasmoid/contents/ui/config/*.qml 2>&1 | grep -i '^Error:'; then
+            exit 1
+          fi
+          echo "ZERO QML SYNTAX ERRORS"
+
+      - name: Build .plasmoid Package & Source Tarball
+        run: |
+          ./scripts/build-plasmoid.sh
+          VER="$(python3 -c "import json; print(json.load(open('plasmoid/metadata.json'))['KPlugin']['Version'])")"
+          git archive --format=tar.gz --prefix="lyricglass-${VER}/" -o "dist/lyricglass-${VER}.tar.gz" HEAD
+          (cd dist && sha256sum *.plasmoid *.tar.gz > SHA256SUMS)
+          cat dist/SHA256SUMS
+
+      - name: Upload Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: LyricGlass-release-assets
+          path: |
+            dist/*.plasmoid
+            dist/*.tar.gz
+            dist/SHA256SUMS
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/*.plasmoid dist/*.tar.gz dist/SHA256SUMS \
+            --title "LyricGlass ${GITHUB_REF_NAME}" \
+            --generate-notes
