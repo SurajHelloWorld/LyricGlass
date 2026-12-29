@@ -19,6 +19,7 @@
 
 <br/>
 
+[Preview](#-preview) ·
 [Features](#-features) ·
 [Quick Install](#-quick-install) ·
 [Providers](#-lyrics-providers) ·
@@ -35,6 +36,38 @@
 LyricGlass is a standalone, open-source **KDE Plasma 6** desktop widget that quietly disappears when nothing is playing — and gracefully reveals animated, **duration-aware word-by-word lyrics** the moment a real song begins on any MPRIS2-compatible player or web browser.
 
 It works out of the box with no background daemon, no KWallet prompts, and no C++ compilation on **every modern KDE Plasma 6 Linux distribution** (including immutable OSes like SteamOS, Bazzite, Fedora Kinoite, and Aeon).
+
+---
+
+## 🖼 Preview
+
+<div align="center">
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="assets/screenshots/liquid-glass-dark.jpg" alt="LyricGlass liquid glass panel on a dark floral wallpaper with word-by-word lyrics and Korean Hangul" width="260"/>
+      <br/>
+      <sub><strong>Liquid Glass · Dark</strong><br/>Edge refraction &amp; Hangul fallback</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="assets/screenshots/word-sweep-refraction.jpg" alt="LyricGlass progressive mid-word shader sweep with rainbow chromatic edge dispersion" width="260"/>
+      <br/>
+      <sub><strong>Word-by-Word Sweep</strong><br/>Mid-glyph GPU gradient fill</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="assets/screenshots/devanagari-word-sync.jpg" alt="LyricGlass Devanagari Hindi word-by-word synchronized lyrics from LRC.RED" width="260"/>
+      <br/>
+      <sub><strong>Multilingual Sync</strong><br/>Devanagari word timing via LRC.RED</sub>
+    </td>
+  </tr>
+</table>
+
+<!-- Demo video: edit README.md on GitHub and drag-and-drop an .mp4 clip here to embed a native inline player. -->
+
+<sub>Captured live on KDE Plasma 6 (Wayland) · Pure-QML <code>.plasmoid</code> · <code>LRC.RED</code> word-by-word timing</sub>
+
+</div>
 
 ---
 
