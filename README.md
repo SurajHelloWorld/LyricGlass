@@ -34,7 +34,7 @@
 
 LyricGlass is a standalone, open-source **KDE Plasma 6** desktop widget that quietly disappears when nothing is playing — and gracefully reveals animated, **duration-aware word-by-word lyrics** the moment a real song begins on any MPRIS2-compatible player or web browser.
 
-It is completely independent of [Gapless-Enhanced](https://github.com/SurajHelloWorld/Gapless-Enhanced) and works out of the box with no background daemon, no KWallet prompts, and no C++ compilation on **every modern KDE Plasma 6 Linux distribution** (including immutable OSes like SteamOS, Bazzite, Fedora Kinoite, and Aeon).
+It works out of the box with no background daemon, no KWallet prompts, and no C++ compilation on **every modern KDE Plasma 6 Linux distribution** (including immutable OSes like SteamOS, Bazzite, Fedora Kinoite, and Aeon).
 
 ---
 
@@ -171,7 +171,7 @@ LyricGlass prioritizes **recording accuracy and word-level timing** using a stri
 
 Works automatically with any **MPRIS2-compatible** player on the session D-Bus — no plugins or player modifications needed:
 
-- **Dedicated music players:** Gapless / Gapless-Enhanced, Spotify, Strawberry, Elisa, Audacious, Rhythmbox, Clementine, Tauon Music Box, DeaDBeeF (MPRIS), VLC, MPV (MPRIS)
+- **Dedicated music players:** Spotify, Strawberry, Elisa, Audacious, Rhythmbox, Clementine, Tauon Music Box, DeaDBeeF (MPRIS), VLC, MPV (MPRIS), and other MPRIS2 players
 - **Web browsers** *(via `MediaSession` metadata)*: Chrome, Chromium, Brave, Firefox, Edge, Vivaldi — for YouTube Music, Spotify Web, Apple Music Web, SoundCloud, Tidal, Deezer, JioSaavn, Gaana, and official music videos on YouTube.
 
 ---
@@ -242,7 +242,7 @@ Contributions are welcome! See **[CONTRIBUTING.md](CONTRIBUTING.md)** for local 
 
 ## 📜 Credits & License
 
-Licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`). See **[COPYING](COPYING)** and **[NOTICE.md](NOTICE.md)** for full attributions including [Gapless-Enhanced](https://github.com/SurajHelloWorld/Gapless-Enhanced), [G4Music](https://gitlab.gnome.org/neithern/g4music), [liquidglass-kde-widgets](https://github.com/jaxparrow07/liquidglass-kde-widgets), and [liquid-glass-studio](https://github.com/iyinchao/liquid-glass-studio).
+Licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`). See **[COPYING](COPYING)** and **[NOTICE.md](NOTICE.md)** for full license text and third-party attributions.
 
 <div align="center">
   <sub>Made for KDE Plasma 6 · Zero telemetry · Built with Qt 6, QML, and GLSL</sub>
