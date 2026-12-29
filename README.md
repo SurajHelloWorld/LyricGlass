@@ -43,27 +43,33 @@ It works out of the box with no background daemon, no KWallet prompts, and no C+
 
 <div align="center">
 
+<a href="assets/demo/lyricglass-demo.mp4">
+  <img src="assets/demo/lyricglass-demo.gif" alt="LyricGlass live demo showing word-by-word sweep, spring scrolling, and video-wallpaper refraction" width="300"/>
+</a>
+<br/>
+<sub><strong>Live Demo</strong> — word-by-word sweep, spring scroll &amp; video-wallpaper refraction · <a href="assets/demo/lyricglass-demo.mp4">Watch full 60 fps MP4</a></sub>
+
+<br/><br/>
+
 <table>
   <tr>
     <td width="33%" align="center" valign="top">
-      <img src="assets/screenshots/liquid-glass-dark.jpg" alt="LyricGlass liquid glass panel on a dark floral wallpaper with word-by-word lyrics and Korean Hangul" width="260"/>
+      <img src="assets/screenshots/liquid-glass-dark.jpg" alt="LyricGlass liquid glass panel on a dark floral wallpaper with word-by-word lyrics and Korean Hangul" width="245"/>
       <br/>
       <sub><strong>Liquid Glass · Dark</strong><br/>Edge refraction &amp; Hangul fallback</sub>
     </td>
     <td width="33%" align="center" valign="top">
-      <img src="assets/screenshots/word-sweep-refraction.jpg" alt="LyricGlass progressive mid-word shader sweep with rainbow chromatic edge dispersion" width="260"/>
+      <img src="assets/screenshots/word-sweep-refraction.jpg" alt="LyricGlass progressive mid-word shader sweep with rainbow chromatic edge dispersion" width="245"/>
       <br/>
       <sub><strong>Word-by-Word Sweep</strong><br/>Mid-glyph GPU gradient fill</sub>
     </td>
     <td width="33%" align="center" valign="top">
-      <img src="assets/screenshots/devanagari-word-sync.jpg" alt="LyricGlass Devanagari Hindi word-by-word synchronized lyrics from LRC.RED" width="260"/>
+      <img src="assets/screenshots/devanagari-word-sync.jpg" alt="LyricGlass Devanagari Hindi word-by-word synchronized lyrics from LRC.RED" width="245"/>
       <br/>
       <sub><strong>Multilingual Sync</strong><br/>Devanagari word timing via LRC.RED</sub>
     </td>
   </tr>
 </table>
-
-<!-- Demo video: edit README.md on GitHub and drag-and-drop an .mp4 clip here to embed a native inline player. -->
 
 <sub>Captured live on KDE Plasma 6 (Wayland) · Pure-QML <code>.plasmoid</code> · <code>LRC.RED</code> word-by-word timing</sub>
 
