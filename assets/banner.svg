@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="LyricGlass — Real Liquid Glass synchronized lyrics for KDE Plasma 6">
+  <defs>
+    <!-- Deep editorial ambient backdrop -->
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090d16"/>
+      <stop offset="48%" stop-color="#0d1526"/>
+      <stop offset="100%" stop-color="#110f1f"/>
+    </linearGradient>
+
+    <!-- Soft organic aurora blooms behind the glass panel -->
+    <radialGradient id="orb1" cx="24%" cy="32%" r="42%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.52"/>
+      <stop offset="55%" stop-color="#0ea5e9" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orb2" cx="76%" cy="28%" r="40%">
+      <stop offset="0%" stop-color="#c084fc" stop-opacity="0.46"/>
+      <stop offset="55%" stop-color="#8b5cf6" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orb3" cx="56%" cy="82%" r="44%">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.34"/>
+      <stop offset="60%" stop-color="#14b8a6" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#14b8a6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orb4" cx="84%" cy="76%" r="30%">
+      <stop offset="0%" stop-color="#fb7185" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#fb7185" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Liquid Glass panel fill & bevel specular border -->
+    <linearGradient id="glassFill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="45%" stop-color="#dbeafe" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.11"/>
+    </linearGradient>
+    <linearGradient id="glassRim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.62"/>
+      <stop offset="28%" stop-color="#7dd3fc" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#c4b5fd" stop-opacity="0.18"/>
+      <stop offset="82%" stop-color="#fda4af" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.48"/>
+    </linearGradient>
+    <linearGradient id="topSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Subtle chromatic refraction edge glint -->
+    <linearGradient id="chromaTop" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.0"/>
+      <stop offset="25%" stop-color="#38bdf8" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.65"/>
+      <stop offset="75%" stop-color="#f472b6" stop-opacity="0.40"/>
+      <stop offset="100%" stop-color="#f472b6" stop-opacity="0.0"/>
+    </linearGradient>
+
+    <!-- Word-by-word active lyric gradient sweep -->
+    <linearGradient id="wordSweep" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="52%" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="68%" stop-color="#7dd3fc" stop-opacity="0.92"/>
+      <stop offset="78%" stop-color="#ffffff" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.36"/>
+    </linearGradient>
+
+    <!-- Soft drop shadow & glow -->
+    <filter id="panelShadow" x="-15%" y="-20%" width="130%" height="150%">
+      <feDropShadow dx="0" dy="22" stdDeviation="28" flood-color="#020617" flood-opacity="0.65"/>
+    </filter>
+    <filter id="wordGlow" x="-10%" y="-40%" width="120%" height="180%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="blurOrb" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+
+    <clipPath id="cardClip">
+      <rect x="330" y="64" width="540" height="292" rx="34"/>
+    </clipPath>
+    <linearGradient id="artGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="52%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#fb7185"/>
+    </linearGradient>
+    <linearGradient id="waveGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="420" rx="20" fill="url(#bg)"/>
+  <g filter="url(#blurOrb)">
+    <rect width="1200" height="420" rx="20" fill="url(#orb1)"/>
+    <rect width="1200" height="420" rx="20" fill="url(#orb2)"/>
+    <rect width="1200" height="420" rx="20" fill="url(#orb3)"/>
+    <rect width="1200" height="420" rx="20" fill="url(#orb4)"/>
+  </g>
+
+  <!-- Subtle diagonal optical rings in background -->
+  <circle cx="240" cy="140" r="118" fill="none" stroke="#38bdf8" stroke-opacity="0.10" stroke-width="1.2"/>
+  <circle cx="968" cy="285" r="142" fill="none" stroke="#c084fc" stroke-opacity="0.10" stroke-width="1.2"/>
+
+  <!-- Left brand wordmark & tagline -->
+  <g transform="translate(56, 174)">
+    <!-- 7-bar minimal waveform icon -->
+    <g transform="translate(0, -56)">
+      <rect x="0" y="14" width="5" height="14" rx="2.5" fill="url(#waveGrad)" opacity="0.55"/>
+      <rect x="9" y="8" width="5" height="26" rx="2.5" fill="url(#waveGrad)" opacity="0.78"/>
+      <rect x="18" y="3" width="5" height="36" rx="2.5" fill="url(#waveGrad)" opacity="0.95"/>
+      <rect x="27" y="10" width="5" height="22" rx="2.5" fill="url(#waveGrad)" opacity="0.82"/>
+      <rect x="36" y="0" width="5" height="42" rx="2.5" fill="url(#waveGrad)" opacity="1"/>
+      <rect x="45" y="11" width="5" height="20" rx="2.5" fill="url(#waveGrad)" opacity="0.76"/>
+      <rect x="54" y="16" width="5" height="10" rx="2.5" fill="url(#waveGrad)" opacity="0.48"/>
+    </g>
+    <text x="0" y="24" fill="#f8fafc" font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif" font-size="40" font-weight="700" letter-spacing="-1.2">LyricGlass</text>
+    <text x="0" y="54" fill="#cbd5e1" fill-opacity="0.78" font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif" font-size="14.5" font-weight="500">Liquid Glass lyrics</text>
+    <text x="0" y="75" fill="#94a3b8" fill-opacity="0.82" font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif" font-size="14" font-weight="400">for KDE Plasma 6</text>
+  </g>
+
+  <!-- Right subtle spec callouts -->
+  <g transform="translate(920, 146)" font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif">
+    <text x="0" y="0" fill="#7dd3fc" font-size="11.5" font-weight="600" letter-spacing="1.2">OPTICS</text>
+    <text x="0" y="20" fill="#e2e8f0" font-size="14" font-weight="500">Dual Kawase &amp; Snell SDF</text>
+
+    <text x="0" y="60" fill="#c4b5fd" font-size="11.5" font-weight="600" letter-spacing="1.2">SYNC</text>
+    <text x="0" y="80" fill="#e2e8f0" font-size="14" font-weight="500">Word-by-Word TTML / QRC</text>
+
+    <text x="0" y="120" fill="#5eead4" font-size="11.5" font-weight="600" letter-spacing="1.2">PRIVACY</text>
+    <text x="0" y="140" fill="#e2e8f0" font-size="14" font-weight="500">Zero Telemetry · ~101 KiB</text>
+  </g>
+
+  <!-- Center Liquid Glass widget mockup (original illustrative text only) -->
+  <g filter="url(#panelShadow)">
+    <rect x="330" y="64" width="540" height="292" rx="34" fill="url(#glassFill)"/>
+    <g clip-path="url(#cardClip)">
+      <!-- Subtle top internal sheen -->
+      <rect x="330" y="64" width="540" height="68" fill="url(#topSheen)"/>
+      <!-- Edge chromatic glint -->
+      <rect x="364" y="64" width="472" height="2.2" rx="1.1" fill="url(#chromaTop)"/>
+
+      <!-- Header row -->
+      <rect x="364" y="94" width="40" height="40" rx="10" fill="url(#artGrad)"/>
+      <circle cx="384" cy="114" r="9" fill="#0f172a" fill-opacity="0.32"/>
+      <circle cx="384" cy="114" r="3.2" fill="#f8fafc" fill-opacity="0.88"/>
+      <text x="418" y="111" fill="#f8fafc" font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif" font-size="14.5" font-weight="700" letter-spacing="-0.2">Midnight Signal</text>
+      <text x="418" y="129" fill="#e2e8f0" fill-opacity="0.72" font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif" font-size="12" font-weight="500">Glass Radio · LRC.RED · Word</text>
+
+      <!-- Previous lyric line (58% opacity) -->
+      <text x="364" y="182" fill="#f8fafc" fill-opacity="0.54" font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif" font-size="22" font-weight="500" letter-spacing="-0.4">City lights drift across the pane</text>
+
+      <!-- Active lyric line with progressive word-by-word sweep -->
+      <text x="364" y="226" fill="url(#wordSweep)" filter="url(#wordGlow)" font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif" font-size="29" font-weight="700" letter-spacing="-0.6">Every note floats like glass</text>
+
+      <!-- Upcoming lyric line (58% opacity) -->
+      <text x="364" y="268" fill="#f8fafc" fill-opacity="0.54" font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif" font-size="22" font-weight="500" letter-spacing="-0.4">Turning silence into motion</text>
+
+      <!-- Distant lyric line (34% opacity) -->
+      <text x="364" y="306" fill="#f8fafc" fill-opacity="0.30" font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif" font-size="20" font-weight="500" letter-spacing="-0.3">While the night plays softly on</text>
+    </g>
+
+    <!-- Crisp specular squircle rim -->
+    <rect x="330.75" y="64.75" width="538.5" height="290.5" rx="33.25" fill="none" stroke="url(#glassRim)" stroke-width="1.5"/>
+  </g>
+</svg>

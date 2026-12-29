@@ -1,0 +1,41 @@
+name: Bug Report
+description: Report a bug in LyricGlass (rendering, sync, lyrics matching, detection, or packaging)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected instead.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: LyricGlass Version & Edition
+      placeholder: "e.g., v1.0.1 — Pure-QML .plasmoid (KDE Store)"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: System Environment
+      placeholder: "e.g., Fedora 45, KDE Plasma 6.3, Wayland, AMD iGPU"
+    validations:
+      required: true
+
+  - type: input
+    id: player
+    attributes:
+      label: Media Player & Provider Badge
+      placeholder: "e.g., Spotify / Gapless / YouTube Music in Firefox — LRC.RED · Word"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs (optional)
+      description: Output of `journalctl --user -u plasma-plasmashell -n 150 --no-pager | grep -iE 'lyricglass|wordtoken|lyricrow|word_sweep|shadereffect|qml'`
+      render: shell
