@@ -1,7 +1,7 @@
 # LyricGlass — Phase 1 Research & Architecture
 
 > **Status:** Phase 1 Complete · Ready for Phase 2 Interactive Visual Prototype Review
-> **Identifiers:** `LyricGlass` · package `lyricglass` · widget ID `io.github.SurajHelloWorld.LyricGlass`
+> **Identifiers:** `LyricGlass` · package `lyricglass` · widget ID `io.github.surajhelloworld.lyricglass`
 > **License:** GPL-3.0-or-later (reusing & adapting suitable algorithms from [Gapless-Enhanced](https://github.com/SurajHelloWorld/Gapless-Enhanced) with full GPL-3.0 attribution to SurajHelloWorld and original G4Music author neithern)
 
 ---
@@ -160,7 +160,7 @@ LyricGlass/
 │           ├── shaders/liquidglass.{frag,vert}  # Compiled via qsb
 │           └── config/{General,Appearance,Animation,Lyrics,Privacy,Advanced}.qml
 ├── src/
-│   ├── plugin/                     # QML module io.github.SurajHelloWorld.LyricGlass
+│   ├── plugin/                     # QML module io.github.surajhelloworld.lyricglass
 │   │   ├── MprisWatcher.{h,cpp}
 │   │   ├── MusicClassifier.{h,cpp}
 │   │   ├── SessionSelector.{h,cpp}

@@ -8,7 +8,7 @@ KCM.SimpleKCM {
     Kirigami.FormLayout {
         QQC2.Label {
             Kirigami.FormData.label: i18n("Widget ID:")
-            text: "io.github.SurajHelloWorld.LyricGlass"
+            text: "io.github.surajhelloworld.lyricglass"
         }
         QQC2.Label {
             Kirigami.FormData.label: i18n("Network isolation:")

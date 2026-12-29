@@ -2,6 +2,14 @@
 
 All notable changes to **LyricGlass** are documented in this file.
 
+## [1.1.0] — 2026-12-29
+
+### Changed (Breaking for Existing Installs)
+- **Lowercase KDE Widget ID:** Renamed `io.github.SurajHelloWorld.LyricGlass` → **`io.github.surajhelloworld.lyricglass`** across metadata, CMake/QML plugin, RPM spec, CI, and docs to follow standard reverse-DNS conventions before KDE Store / COPR publication.
+  - *Upgrading from `1.0.x`:* Remove the old widget (`kpackagetool6 --type Plasma/Applet --remove io.github.SurajHelloWorld.LyricGlass`), install `lyricglass-1.1.0.plasmoid`, and re-add **LyricGlass** to your desktop once.
+- **Lowercase `.plasmoid` filename:** `LyricGlass-v<ver>.plasmoid` → **`lyricglass-<ver>.plasmoid`** (matches `lyricglass-<ver>.tar.gz`).
+- **RPM spec:** Kept package name `lyricglass` and updated `Source0` to the full HTTPS GitHub release tarball URL.
+
 ## [1.0.1] — 2026-12-28
 
 ### Fixed

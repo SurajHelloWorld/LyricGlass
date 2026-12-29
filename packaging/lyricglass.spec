@@ -1,11 +1,11 @@
 Name:           lyricglass
-Version:        1.0.1
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Native KDE Plasma 6 synchronized lyrics widget with Liquid Glass optics
 
 License:        GPL-3.0-or-later
 URL:            https://github.com/SurajHelloWorld/LyricGlass
-Source0:        %{name}-%{version}.tar.gz
+Source0:        https://github.com/SurajHelloWorld/LyricGlass/releases/download/v%{version}/%{name}-%{version}.tar.gz
 
 BuildRequires:  cmake >= 3.22
 BuildRequires:  gcc-c++
@@ -43,10 +43,14 @@ detection, and privacy-focused network isolation.
 %license COPYING
 %doc README.md NOTICE.md CHANGELOG.md
 %{_libexecdir}/lyricglass-helper
-%{_libdir}/qt6/qml/io/github/SurajHelloWorld/LyricGlass/
-%{_datadir}/plasma/plasmoids/io.github.SurajHelloWorld.LyricGlass/
+%{_libdir}/qt6/qml/io/github/surajhelloworld/lyricglass/
+%{_datadir}/plasma/plasmoids/io.github.surajhelloworld.lyricglass/
 
 %changelog
+* Tue Dec 29 2026 SurajHelloWorld - 1.1.0-1
+- Rename widget ID to io.github.surajhelloworld.lyricglass and .plasmoid archive to lyricglass-1.1.0.plasmoid
+- Use full upstream release tarball URL in Source0
+
 * Mon Dec 28 2026 SurajHelloWorld - 1.0.0-1
 - First stable release: Dual Kawase / Gaussian Liquid Glass optics, LRC.RED default word-by-word TTML, GPU word_sweep shader, adaptive spring scroll, custom local TTF/OTF FontLoader, and distro-independent .plasmoid package
 

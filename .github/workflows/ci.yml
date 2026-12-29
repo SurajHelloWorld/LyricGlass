@@ -79,8 +79,8 @@ jobs:
           ./scripts/build-plasmoid.sh
           python3 -c 'import json; d=json.load(open("plasmoid/metadata.json")); assert d["X-Plasma-API-Minimum-Version"]=="6.0" and d["KPackageStructure"]=="Plasma/Applet"'
           if command -v kpackagetool6 >/dev/null 2>&1; then
-            kpackagetool6 --type Plasma/Applet --install dist/LyricGlass-*.plasmoid
-            kpackagetool6 --type Plasma/Applet --remove io.github.SurajHelloWorld.LyricGlass
+            kpackagetool6 --type Plasma/Applet --install dist/lyricglass-*.plasmoid
+            kpackagetool6 --type Plasma/Applet --remove io.github.surajhelloworld.lyricglass
           fi
       - name: Configure, Build & Install Check (Optional C++ Edition)
         run: |

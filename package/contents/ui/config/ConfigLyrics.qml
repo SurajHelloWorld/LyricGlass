@@ -4,7 +4,7 @@ import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
-import io.github.SurajHelloWorld.LyricGlass
+import io.github.surajhelloworld.lyricglass
 
 KCM.SimpleKCM {
     property alias cfg_preferWordSync: wordSyncCheck.checked

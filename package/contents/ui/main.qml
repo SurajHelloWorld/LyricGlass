@@ -6,7 +6,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasmoid
 import org.kde.plasma.components as PlasmaComponents
-import io.github.SurajHelloWorld.LyricGlass
+import io.github.surajhelloworld.lyricglass
 
 PlasmoidItem {
     id: root

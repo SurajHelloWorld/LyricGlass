@@ -9,7 +9,7 @@ STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "${STAGE_DIR}"' EXIT
 
 VERSION="$(python3 -c "import json; print(json.load(open('${ROOT_DIR}/plasmoid/metadata.json'))['KPlugin']['Version'])")"
-OUT_FILE="${DIST_DIR}/LyricGlass-v${VERSION}.plasmoid"
+OUT_FILE="${DIST_DIR}/lyricglass-${VERSION}.plasmoid"
 
 # Locate Qt 6 qsb shader compiler across distros
 QSB=""

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LyricGlass VERSION 1.0.1 LANGUAGES CXX)
+project(LyricGlass VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -70,7 +70,7 @@ target_include_directories(lyricglass-helper PRIVATE
 target_link_libraries(lyricglass-helper PRIVATE lyricglass_core Qt6::Network)
 install(TARGETS lyricglass-helper DESTINATION ${CMAKE_INSTALL_LIBEXECDIR})
 
-# ── Private QML extension plugin (io.github.SurajHelloWorld.LyricGlass) ──
+# ── Private QML extension plugin (io.github.surajhelloworld.lyricglass) ──
 add_library(lyricglass_plugin MODULE
     src/plugin/LyricGlassPlugin.cpp
     src/plugin/LyricGlassController.cpp
@@ -84,23 +84,23 @@ target_link_libraries(lyricglass_plugin PRIVATE
     Qt6::Quick
 )
 if(DEFINED KDE_INSTALL_QMLDIR)
-    set(QML_PLUGIN_DEST "${KDE_INSTALL_QMLDIR}/io/github/SurajHelloWorld/LyricGlass")
+    set(QML_PLUGIN_DEST "${KDE_INSTALL_QMLDIR}/io/github/surajhelloworld/lyricglass")
 else()
-    set(QML_PLUGIN_DEST "${CMAKE_INSTALL_LIBDIR}/qt6/qml/io/github/SurajHelloWorld/LyricGlass")
+    set(QML_PLUGIN_DEST "${CMAKE_INSTALL_LIBDIR}/qt6/qml/io/github/surajhelloworld/lyricglass")
 endif()
 install(TARGETS lyricglass_plugin DESTINATION ${QML_PLUGIN_DEST})
 
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/qmldir"
-    "module io.github.SurajHelloWorld.LyricGlass\nplugin lyricglass_plugin\n"
+    "module io.github.surajhelloworld.lyricglass\nplugin lyricglass_plugin\n"
 )
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qmldir" DESTINATION ${QML_PLUGIN_DEST})
 
 # ── Bake Qt 6 RHI Liquid Glass shaders via qsb ──
 find_program(QSB_EXECUTABLE NAMES qsb qsb-qt6 HINTS /usr/lib/qt6/bin /usr/lib64/qt6/bin)
 if(DEFINED KDE_INSTALL_DATADIR)
-    set(PLASMOID_DEST "${KDE_INSTALL_DATADIR}/plasma/plasmoids/io.github.SurajHelloWorld.LyricGlass")
+    set(PLASMOID_DEST "${KDE_INSTALL_DATADIR}/plasma/plasmoids/io.github.surajhelloworld.lyricglass")
 else()
-    set(PLASMOID_DEST "${CMAKE_INSTALL_DATADIR}/plasma/plasmoids/io.github.SurajHelloWorld.LyricGlass")
+    set(PLASMOID_DEST "${CMAKE_INSTALL_DATADIR}/plasma/plasmoids/io.github.surajhelloworld.lyricglass")
 endif()
 if(QSB_EXECUTABLE)
     message(STATUS "LyricGlass: baking Liquid Glass shaders with ${QSB_EXECUTABLE}")
