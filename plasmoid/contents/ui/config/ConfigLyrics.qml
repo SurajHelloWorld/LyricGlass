@@ -24,12 +24,12 @@ KCM.SimpleKCM {
         QQC2.TextField {
             id: providersField
             Kirigami.FormData.label: i18n("Enabled providers:")
-            placeholderText: "lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh"
+            placeholderText: "lrcred,betterlyrics,qq,netease,kugou,lrclib,lyricsovh"
         }
         QQC2.Button {
             text: i18n("Reset Providers to Default (LRC.RED first)")
             icon.name: "edit-undo"
-            onClicked: providersField.text = "lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh"
+            onClicked: providersField.text = "lrcred,betterlyrics,qq,netease,kugou,lrclib,lyricsovh"
         }
 
         Kirigami.Separator { Kirigami.FormData.isSection: true; Kirigami.FormData.label: i18n("LRC.RED (Default Word-by-Word TTML)") }

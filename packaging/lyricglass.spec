@@ -1,5 +1,5 @@
 Name:           lyricglass
-Version:        1.1.1
+Version:        1.1.2
 Release:        1%{?dist}
 Summary:        Native KDE Plasma 6 synchronized lyrics widget with Liquid Glass optics
 
@@ -47,6 +47,11 @@ detection, and privacy-focused network isolation.
 %{_datadir}/plasma/plasmoids/io.github.surajhelloworld.lyricglass/
 
 %changelog
+* Sat Jan 02 2027 SurajHelloWorld - 1.1.2-1
+- Add NetEase Cloud Music (YRC/KLyric/LRC) to pure-QML plasmoid and fix C++ helper search endpoint (/api/search/get)
+- Remove dead lead-in lag in word_sweep.frag shader
+- Add MPRIS D-Bus RTT/2 compensation and browser-only sync offset
+
 * Sat Jan 02 2027 SurajHelloWorld - 1.1.1-1
 - Fix browser MPRIS lyrics delay on Firefox and Chrome (staged metadata enrichment, shorter grace wait, normalized cross-player cache fallback, faster Position settle)
 

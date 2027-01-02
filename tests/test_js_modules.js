@@ -215,9 +215,13 @@ test("Parsers strip nested x-bg spans without leaking backing-vocal words", () =
 test("Providers migrate legacy defaults, allow keyless LRC.RED, and run LRC.RED in Phase 0 with ISRC fallback", () => {
     assert.strictEqual(
         Providers.normalizeEnabledProviders("betterlyrics,qq,kugou,lrclib,lyricsovh"),
-        "lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh"
+        "lrcred,betterlyrics,qq,netease,kugou,lrclib,lyricsovh"
     );
-    assert.strictEqual(Providers.normalizeEnabledProviders(""), "lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh");
+    assert.strictEqual(
+        Providers.normalizeEnabledProviders("lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh"),
+        "lrcred,betterlyrics,qq,netease,kugou,lrclib,lyricsovh"
+    );
+    assert.strictEqual(Providers.normalizeEnabledProviders(""), "lrcred,betterlyrics,qq,netease,kugou,lrclib,lyricsovh");
     assert.strictEqual(Providers.normalizeEnabledProviders("betterlyrics,lrclib"), "betterlyrics,lrclib");
 
     assert.ok(Providers.buildLrcRedUserAgent("").startsWith("LyricGlass/"));
@@ -376,6 +380,98 @@ test("Cache normalized fallback reuses native-player lyrics for browsers safely"
 
     Cache.clearAll();
     assert.strictEqual(Cache.load(chromeKey, 30, chromeMeta).hit, false);
+});
+
+test("Parsers parse NetEase YRC word timings and prefer YRC over LRC", () => {
+    const yrc = [
+        "[1000,1500](1000,500,0)Hello (1500,1000,0)world",
+        "[3000,1200](3000,600,0)Second (3600,600,0)line"
+    ].join("\n");
+    const doc = Parsers.parseYrc(yrc, 60, "NetEase");
+    assert.ok(doc !== null);
+    assert.strictEqual(doc.quality, 3);
+    assert.strictEqual(doc.format, "yrc");
+    assert.strictEqual(doc.provider, "NetEase");
+    assert.strictEqual(doc.lines.length, 2);
+    assert.strictEqual(doc.lines[0].text, "Hello world");
+    assert.strictEqual(doc.lines[0].words.length, 2);
+    assert.strictEqual(doc.lines[0].words[1].beginMs, 1500);
+    assert.strictEqual(doc.lines[0].words[1].endMs, 2500);
+
+    // JSON helper prefers YRC over LRC, and falls back to LRC cleanly
+    const jsonYrc = JSON.stringify({ yrc: { lyric: yrc }, lrc: { lyric: "[00:01.00]Plain LRC line" } });
+    const parsedYrc = Parsers.parseNetEaseJson(jsonYrc, 60, "NetEase");
+    assert.strictEqual(parsedYrc.format, "yrc");
+    assert.strictEqual(parsedYrc.quality, 3);
+
+    const jsonLrc = JSON.stringify({ yrc: { lyric: "" }, lrc: { lyric: "[00:01.00]Fallback line" } });
+    const parsedLrc = Parsers.parseNetEaseJson(jsonLrc, 60, "NetEase");
+    assert.strictEqual(parsedLrc.format, "lrc");
+    assert.strictEqual(parsedLrc.quality, 2);
+    assert.strictEqual(parsedLrc.provider, "NetEase");
+
+    // Reject malformed / single-line YRC
+    assert.strictEqual(Parsers.parseYrc("[1000,1000](1000,500,0)Only one", 60, "NetEase"), null);
+    assert.strictEqual(Parsers.parseNetEaseJson("{bad json", 60, "NetEase"), null);
+});
+
+test("Providers allow music.163.com HTTPS and resolve NetEase YRC with multi-artist matching", () => {
+    assert.strictEqual(Providers.isAllowedHttps("https://music.163.com/api/search/get?s=a"), true);
+    assert.strictEqual(Providers.isAllowedHttps("https://music.163.com/api/song/lyric?id=1"), true);
+    assert.strictEqual(Providers.isAllowedHttps("http://music.163.com/api/search/get?s=a"), false);
+    assert.strictEqual(Providers.isAllowedHttps("https://music.163.com.evil.example/api"), false);
+
+    const calls = [];
+    const responses = {
+        "https://music.163.com/api/search/get?s=Kesariya%20Arijit%20Singh&type=1&limit=10&offset=0": {
+            status: 200,
+            body: JSON.stringify({
+                result: {
+                    songs: [
+                        { id: 111, name: "Kesariya (Remix)", artists: [{ name: "DJ X" }], album: { name: "Mix" }, duration: 268000 },
+                        { id: 222, name: 'Kesariya (From "Brahmastra")', artists: [{ name: "Pritam" }, { name: "Arijit Singh" }], album: { name: "Brahmastra" }, duration: 268100 }
+                    ]
+                }
+            })
+        },
+        "https://music.163.com/api/song/lyric?id=222&lv=1&kv=1&yv=1": {
+            status: 200,
+            body: JSON.stringify({
+                yrc: {
+                    lyric: "[1000,1500](1000,700,0)Kesariya (1700,800,0)tera\n[3000,1400](3000,700,0)Ishq (3700,700,0)hai"
+                },
+                lrc: { lyric: "[00:01.00]Kesariya tera" }
+            })
+        }
+    };
+    function MockXHR() { this.headers = {}; this.readyState = 0; }
+    MockXHR.DONE = 4;
+    MockXHR.prototype.open = function(method, url) { this.url = url; };
+    MockXHR.prototype.setRequestHeader = function(k, v) { this.headers[k] = v; };
+    MockXHR.prototype.abort = function() {};
+    MockXHR.prototype.send = function() {
+        calls.push(this.url);
+        const r = responses[this.url] || { status: 404, body: "" };
+        this.status = r.status;
+        this.responseText = r.body;
+        this.readyState = 4;
+        if (this.onreadystatechange) this.onreadystatechange();
+    };
+    const MockProviders = loadQmlJs("Providers.js", { Matcher, Parsers, XMLHttpRequest: MockXHR });
+    let resultDoc = null;
+    MockProviders.lookup(
+        7,
+        { title: "Kesariya", artist: "Arijit Singh", album: "Brahmastra", durationSec: 268 },
+        "netease",
+        null,
+        (t, doc) => { resultDoc = doc; },
+        {}
+    );
+    assert.ok(resultDoc !== null);
+    assert.strictEqual(resultDoc.provider, "NetEase");
+    assert.strictEqual(resultDoc.format, "yrc");
+    assert.strictEqual(resultDoc.quality, 3);
+    assert.strictEqual(calls.length, 2);
 });
 
 console.log(`All ${passed} JS module tests passed.`);

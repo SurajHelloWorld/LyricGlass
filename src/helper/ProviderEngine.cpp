@@ -20,7 +20,7 @@ namespace lyricglass {
 
 namespace {
 
-const QByteArray kDefaultUserAgent = "LyricGlass/1.1.1 (+https://github.com/SurajHelloWorld/LyricGlass)";
+const QByteArray kDefaultUserAgent = "LyricGlass/1.1.2 (+https://github.com/SurajHelloWorld/LyricGlass)";
 
 bool isHostAllowed(const QString &host) {
     static const QSet<QString> kAllowed = {
@@ -308,7 +308,7 @@ void ProviderEngine::startFallbackProviders(quint64 ticket) {
 
 void ProviderEngine::startLrcRed(quint64 ticket) {
     const LookupRequest req = m_sessions[ticket].req;
-    const QByteArray ua = QStringLiteral("LyricGlass/1.1.1 (https://github.com/SurajHelloWorld/LyricGlass; %1)")
+    const QByteArray ua = QStringLiteral("LyricGlass/1.1.2 (https://github.com/SurajHelloWorld/LyricGlass; %1)")
                               .arg(req.lrcRedContact.trimmed()).toUtf8();
 
     auto fetchTtml = [this, ticket, ua, dur = req.durationSec](const QString &isrc) {
@@ -390,7 +390,7 @@ void ProviderEngine::startNetEase(quint64 ticket) {
     const QString q = matcher::cleanTitle(req.title) + QLatin1Char(' ') + matcher::primaryArtist(req.artist);
     PendingCall search;
     search.ticket = ticket;
-    search.url = QUrl(QStringLiteral("https://music.163.com/api/search/get/web?s=%1&type=1&limit=10&offset=0")
+    search.url = QUrl(QStringLiteral("https://music.163.com/api/search/get?s=%1&type=1&limit=10&offset=0")
                           .arg(QString::fromLatin1(pct(q))));
     search.referer = "https://music.163.com/";
     search.callback = [this, ticket, req](bool ok, int, const QByteArray &body) {
@@ -402,11 +402,15 @@ void ProviderEngine::startNetEase(quint64 ticket) {
         int bestScore = -1;
         for (int i = 0; i < songs.size() && i < 30; ++i) {
             const auto row = songs[i].toObject();
-            QString artistJoined;
+            QStringList artistNames;
             const auto arr = row.contains(QStringLiteral("artists"))
                                  ? row.value(QStringLiteral("artists")).toArray()
                                  : row.value(QStringLiteral("ar")).toArray();
-            if (!arr.isEmpty()) artistJoined = arr[0].toObject().value(QStringLiteral("name")).toString();
+            for (const auto &av : arr) {
+                const QString n = av.toObject().value(QStringLiteral("name")).toString();
+                if (!n.isEmpty()) artistNames.append(n);
+            }
+            const QString artistJoined = artistNames.join(QStringLiteral(", "));
             const double durMs = row.contains(QStringLiteral("duration"))
                                      ? row.value(QStringLiteral("duration")).toDouble()
                                      : row.value(QStringLiteral("dt")).toDouble();

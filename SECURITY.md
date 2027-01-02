@@ -9,6 +9,7 @@ LyricGlass is built to make **only** lyrics requests — nothing else:
 - **Strict HTTPS host allowlist** enforced in `plasmoid/contents/ui/js/Providers.js`:
   - `lrc.red`
   - `api.betterlyrics.org`
+  - `music.163.com`
   - `lyrics.kugou.com`
   - `lrclib.net`
   - `api.lyrics.ovh`
@@ -19,7 +20,8 @@ LyricGlass is built to make **only** lyrics requests — nothing else:
 
 | Version | Supported |
 | :--- | :--- |
-| `1.0.x` | Yes |
+| `1.1.x` | Yes |
+| `1.0.x` | Security fixes only |
 | `< 1.0.0` | No |
 
 ## Reporting a Vulnerability

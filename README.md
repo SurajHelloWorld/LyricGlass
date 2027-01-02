@@ -125,14 +125,14 @@ Download the latest release from **[GitHub Releases](https://github.com/SurajHel
 sha256sum -c SHA256SUMS --ignore-missing
 
 # Fresh install
-kpackagetool6 --type Plasma/Applet --install lyricglass-1.1.1.plasmoid
+kpackagetool6 --type Plasma/Applet --install lyricglass-1.1.2.plasmoid
 
 # Upgrade an existing 1.1.x install
-kpackagetool6 --type Plasma/Applet --upgrade lyricglass-1.1.1.plasmoid
+kpackagetool6 --type Plasma/Applet --upgrade lyricglass-1.1.2.plasmoid
 systemctl --user restart plasma-plasmashell
 ```
 
-> **Note for `1.0.x` users:** `v1.1.0` renamed the widget ID to lowercase (`io.github.surajhelloworld.lyricglass`). Remove the old widget once with `kpackagetool6 --type Plasma/Applet --remove io.github.SurajHelloWorld.LyricGlass`, install `lyricglass-1.1.1.plasmoid`, and re-add **LyricGlass** to your desktop.
+> **Note for `1.0.x` users:** `v1.1.0` renamed the widget ID to lowercase (`io.github.surajhelloworld.lyricglass`). Remove the old widget once with `kpackagetool6 --type Plasma/Applet --remove io.github.SurajHelloWorld.LyricGlass`, install `lyricglass-1.1.2.plasmoid`, and re-add **LyricGlass** to your desktop.
 
 Then right-click your desktop → **Add Widgets…** → search **LyricGlass** → drag it onto your desktop or panel.
 
@@ -143,7 +143,7 @@ Then right-click your desktop → **Add Widgets…** → search **LyricGlass** �
 git clone https://github.com/SurajHelloWorld/LyricGlass.git
 cd LyricGlass
 ./scripts/build-plasmoid.sh
-kpackagetool6 --type Plasma/Applet --install dist/lyricglass-1.1.1.plasmoid
+kpackagetool6 --type Plasma/Applet --install dist/lyricglass-1.1.2.plasmoid
 ```
 
 </details>
@@ -181,7 +181,7 @@ kpackagetool6 --type Plasma/Applet --remove io.github.surajhelloworld.lyricglass
 | Works on immutable OSes (SteamOS / Bazzite / Kinoite) | ✅ | Limited |
 | KWallet prompts | **None** | Optional (`KF6::Wallet` + `0600` fallback) |
 | Liquid Glass + `word_sweep` shaders (7 pre-baked `.qsb`) | ✅ | ✅ |
-| LRC.RED default word-by-word + 5 fallbacks | ✅ | ✅ (+ NetEase YRC) |
+| LRC.RED default word-by-word + 6 fallbacks (incl. NetEase YRC) | ✅ | ✅ |
 | Local sidecar `.lrc` & embedded TagLib lyrics | — | ✅ |
 | Persistent cache | SQLite (`QtQuick.LocalStorage`, `v3`) | Atomic XDG JSON |
 | Out-of-process network helper (`lyricglass-helper`) | — | ✅ |
@@ -197,6 +197,7 @@ LyricGlass prioritizes **recording accuracy and word-level timing** using a stri
 | **0** | **[LRC.RED](https://lrc.red)** | Word / syllable TTML | `lrc.red` | Default primary — tries up to 3 ranked ISRCs so word-timed official soundtracks beat line-only compilations. Uses LyricGlass's identifying `User-Agent`; optional contact email supported. |
 | **1** | **[Better Lyrics](https://docs.betterlyrics.org/)** | Word / line TTML | `api.betterlyrics.org` | Fast keyless fallback when `lrc.red` misses or lacks word timing. |
 | **1** | **QQ Music** *(via Better Lyrics)* | Word-level QRC | `api.betterlyrics.org` | Great coverage for Asian & pop catalogs. |
+| **1** | **NetEase Cloud Music** | Word YRC / KLyric / LRC | `music.163.com` | Keyless plaintext search + YRC/KLyric/LRC fallback with multi-artist matching. |
 | **2** | **KuGou** | Synced LRC | `api.betterlyrics.org`, `lyrics.kugou.com` | Gateway + direct UTF-8 base64 fallback. |
 | **2** | **[LRCLIB](https://lrclib.net/)** | Synced LRC / Plain | `lrclib.net` | Exact + cleaned + free-text recovery searches. |
 | **2** | **[lyrics.ovh](https://lyricsovh.docs.apiary.io/)** | Plain text | `api.lyrics.ovh` | Last-resort plain fallback. |
@@ -231,7 +232,7 @@ Works automatically with any **MPRIS2-compatible** player on the session D-Bus �
 LyricGlass makes **only** lyrics requests — nothing else.
 
 - **Zero** telemetry, analytics, ads, crash reports, update checks, audio uploads, microphone access, screen recording, library scans, or remote artwork/font/wallpaper downloads.
-- **Strict HTTPS host allowlist** (`lrc.red`, `api.betterlyrics.org`, `lyrics.kugou.com`, `lrclib.net`, `api.lyrics.ovh`), `6.5 s` request timeouts, `512 KiB` response caps, and `5,000`-line limits.
+- **Strict HTTPS host allowlist** (`lrc.red`, `api.betterlyrics.org`, `music.163.com`, `lyrics.kugou.com`, `lrclib.net`, `api.lyrics.ovh`), `6.5 s` request timeouts, `512 KiB` response caps, and `5,000`-line limits.
 - Rejects XML `<!DOCTYPE` / `<!ENTITY` (DTD/XXE), validates ISRCs and optional contact emails, and renders lyrics strictly with `Text.PlainText`.
 - **Offline-only mode** disables all network requests completely.
 - Full details and private vulnerability reporting: **[SECURITY.md](SECURITY.md)**.

@@ -336,6 +336,79 @@ function parsePlain(text, provider) {
     return lines.length > 0 ? { quality: 1, format: "plain", provider: provider || "Plain", lines: lines } : null;
 }
 
+function parseYrc(text, durationSec, provider) {
+    if (!text || text.length > MAX_BYTES) return null;
+    var limitMs = durationSec > 0 ? (durationSec + 3) * 1000 : 86403000;
+    var lineRe = /^\[(\d{1,9}),(\d{1,9})\]/;
+    var wordRe = /\((\d{1,9}),(\d{1,9}),\d{1,9}\)/g;
+    var rows = String(text).split("\n");
+    var lines = [];
+    for (var i = 0; i < rows.length && lines.length < MAX_LINES; ++i) {
+        var raw = rows[i].replace(/\r$/, "");
+        var lm = raw.match(lineRe);
+        if (!lm) continue;
+        var st = parseInt(lm[1], 10);
+        var dur = parseInt(lm[2], 10);
+        if (!(st >= 0 && st <= limitMs && dur > 0 && dur <= limitMs - st)) continue;
+        var body = raw.substring(lm[0].length);
+        wordRe.lastIndex = 0;
+        var matches = [];
+        var wm;
+        while ((wm = wordRe.exec(body)) !== null && matches.length < 256) {
+            matches.push({ idx: wm.index, end: wm.index + wm[0].length, begin: parseInt(wm[1], 10), len: parseInt(wm[2], 10) });
+        }
+        if (matches.length === 0 || matches[0].idx !== 0) continue;
+
+        var lineText = "";
+        var words = [];
+        var prev = st;
+        var ok = true;
+        for (var j = 0; j < matches.length; ++j) {
+            var cur = matches[j];
+            var segEnd = (j + 1 < matches.length) ? matches[j + 1].idx : body.length;
+            if (cur.begin < prev || cur.begin > st + dur + 50 || cur.len <= 0 || cur.len > limitMs - cur.begin || segEnd <= cur.end) {
+                ok = false;
+                break;
+            }
+            var part = normalizeNfc(body.substring(cur.end, segEnd));
+            var sc = lineText.length;
+            lineText += part;
+            words.push({ beginMs: cur.begin, endMs: cur.begin + cur.len, startChar: sc, endChar: lineText.length, text: part });
+            prev = cur.begin;
+        }
+        if (ok && words.length > 0 && lineText.trim().length > 0) {
+            lines.push({ startMs: st, endMs: st + dur, text: lineText, isRtl: detectRtl(lineText), script: detectScript(lineText), words: words });
+        }
+    }
+    if (lines.length < 2) return null;
+    lines.sort(function(a, b) { return a.startMs - b.startMs; });
+    return { quality: 3, format: "yrc", provider: provider || "NetEase", lines: lines };
+}
+
+function parseNetEaseJson(jsonStr, durationSec, provider) {
+    if (!jsonStr || jsonStr.length > MAX_BYTES) return null;
+    var j = null;
+    try { j = JSON.parse(jsonStr); } catch (e) { return null; }
+    if (!j || typeof j !== "object") return null;
+    var prov = provider || "NetEase";
+    var yrc = j.yrc && j.yrc.lyric ? String(j.yrc.lyric) : "";
+    if (yrc) {
+        var dy = parseYrc(yrc, durationSec, prov);
+        if (dy) return dy;
+    }
+    var klyric = j.klyric && j.klyric.lyric ? String(j.klyric.lyric) : "";
+    if (klyric) {
+        var dk = parseYrc(klyric, durationSec, prov);
+        if (dk) return dk;
+    }
+    var lrc = j.lrc && j.lrc.lyric ? String(j.lrc.lyric) : "";
+    if (lrc) {
+        var dl = parseLrc(lrc, prov);
+        if (dl) return dl;
+    }
+    return null;
+}
+
 if (typeof module !== "undefined") {
-    module.exports = { detectRtl, detectScript, parseTtml, parseQrc, parseLrc, parsePlain };
+    module.exports = { detectRtl, detectScript, parseTtml, parseQrc, parseYrc, parseNetEaseJson, parseLrc, parsePlain };
 }

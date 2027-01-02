@@ -10,6 +10,7 @@
 var ALLOWED_HOSTS = {
     "lrc.red": true,
     "api.betterlyrics.org": true,
+    "music.163.com": true,
     "lyrics.kugou.com": true,
     "lrclib.net": true,
     "api.lyrics.ovh": true
@@ -32,14 +33,15 @@ function isValidIsrc(raw) {
     return /^[A-Za-z]{2}[A-Za-z0-9]{3}\d{7}$/.test(String(raw || "").trim());
 }
 
-var DEFAULT_PROVIDERS = "lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh";
+var DEFAULT_PROVIDERS = "lrcred,betterlyrics,qq,netease,kugou,lrclib,lyricsovh";
 var LEGACY_DEFAULT_PROVIDERS = "betterlyrics,qq,kugou,lrclib,lyricsovh";
+var LEGACY_V11_DEFAULT_PROVIDERS = "lrcred,betterlyrics,qq,kugou,lrclib,lyricsovh";
 
 function normalizeEnabledProviders(csv) {
     var raw = String(csv || "").trim();
     if (!raw) return DEFAULT_PROVIDERS;
     var norm = raw.toLowerCase().replace(/\s+/g, "");
-    if (norm === LEGACY_DEFAULT_PROVIDERS) return DEFAULT_PROVIDERS;
+    if (norm === LEGACY_DEFAULT_PROVIDERS || norm === LEGACY_V11_DEFAULT_PROVIDERS) return DEFAULT_PROVIDERS;
     return norm;
 }
 
@@ -55,7 +57,7 @@ function parseProviderOrder(csv) {
 }
 
 function buildLrcRedUserAgent(contact) {
-    var base = "LyricGlass/1.1.1 (https://github.com/SurajHelloWorld/LyricGlass";
+    var base = "LyricGlass/1.1.2 (https://github.com/SurajHelloWorld/LyricGlass";
     return isValidContact(contact) ? (base + "; " + String(contact).trim() + ")") : (base + ")");
 }
 
@@ -235,6 +237,49 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished, options) {
         }, redHeaders);
     }
 
+    function matchNetEaseSongId(body) {
+        var j = JSON.parse(body);
+        var songs = j && j.result && j.result.songs;
+        if (!Array.isArray(songs) || songs.length === 0) return 0;
+        var bestId = 0, bestSc = -1;
+        for (var i = 0; i < songs.length && i < 20; ++i) {
+            var r = songs[i];
+            if (!r || !r.id) continue;
+            var artArr = Array.isArray(r.artists) ? r.artists : (Array.isArray(r.ar) ? r.ar : []);
+            var artNames = [];
+            for (var ai = 0; ai < artArr.length; ++ai) {
+                if (artArr[ai] && artArr[ai].name) artNames.push(String(artArr[ai].name));
+            }
+            var cArtist = artNames.join(", ");
+            var cAlbum = (r.album && r.album.name) ? String(r.album.name) : ((r.al && r.al.name) ? String(r.al.name) : "");
+            var cDur = Number(r.duration || r.dt || 0) / 1000.0;
+            var sc = Matcher.scoreCandidate(title, artist, album, dur, r.name, cArtist, cAlbum, cDur, 4.5);
+            if (sc > bestSc) { bestSc = sc; bestId = Number(r.id); }
+        }
+        return bestId > 0 ? Math.floor(bestId) : 0;
+    }
+
+    function runNetEaseJob() {
+        var q = encodeURIComponent((ct || title) + " " + (pa || artist));
+        _get(ticket, "https://music.163.com/api/search/get?s=" + q + "&type=1&limit=10&offset=0", 6500, function(ok, st, body) {
+            if (finished) return;
+            if (!ok) { doneOne(false, st); return; }
+            var songId = 0;
+            try { songId = matchNetEaseSongId(body); } catch (e) {}
+            if (!(songId > 0)) { doneOne(true, st); return; }
+            _get(ticket, "https://music.163.com/api/song/lyric?id=" + encodeURIComponent(String(songId)) + "&lv=1&kv=1&yv=1", 6500, function(ok2, st2, body2) {
+                if (finished) return;
+                if (ok2) {
+                    try {
+                        var parsed = Parsers.parseNetEaseJson(body2, dur, "NetEase");
+                        if (parsed) consider(parsed);
+                    } catch (e) {}
+                }
+                doneOne(ok2, st2);
+            });
+        });
+    }
+
     function startPhase0() {
         stage = 0;
         if (lrcRedPrimary) {
@@ -266,6 +311,9 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished, options) {
                 jobs.push({ url: "https://api.betterlyrics.org/qq/getLyrics?s=" + rt + "&a=" + ra + "&al=&d=" + dur,
                             parse: function(b) { var j = JSON.parse(b); return (!j.score || j.score >= 0.80) ? Parsers.parseQrc(j.lyrics, dur, "QQ Music") : null; }});
             }
+        }
+        if (enabled.netease) {
+            jobs.push({ run: runNetEaseJob });
         }
         if (jobs.length === 0) { startPhase2(); return; }
         outstanding = jobs.length;

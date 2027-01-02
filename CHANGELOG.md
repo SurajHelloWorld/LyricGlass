@@ -2,6 +2,17 @@
 
 All notable changes to **LyricGlass** are documented in this file.
 
+## [1.1.2] — 2027-01-02
+
+### Added
+- **NetEase Cloud Music in pure-QML `.plasmoid`:** Ported `parseYrc` and `parseNetEaseJson` (`YRC` → `KLyric` → `LRC`) to `Parsers.js`, added `music.163.com` to the strict HTTPS allowlist, enabled `netease` in Phase 1 fallback with multi-artist matching, and migrated legacy default provider lists seamlessly.
+- **Browser-only sync offset (`browserOffsetMs`):** Added **Settings → Lyrics → Browser offset (ms)** (`-2000` to `+2000 ms`, `50 ms` steps, default `0`) applying strictly to web browsers (Firefox, Chrome, Brave, Edge, etc.) so native music players stay unaffected.
+
+### Fixed
+- **Word-sweep shader dead lead-in lag:** Updated `word_sweep.frag` travel range from `[-fw, 1+fw]` to `[-fw/2, 1+fw/2]` so the first glyph starts illuminating right at `wBegin` with zero pre-lighting and zero wasted ~15–25% ramp-in delay.
+- **MPRIS D-Bus round-trip latency compensation:** Added `requestPositionUpdate()` to measure async `Position` reply RTT and compensate by `min(120 ms, RTT/2)` while leaving fast native players untouched.
+- **Native C++ helper NetEase search:** Switched `ProviderEngine.cpp` from `/api/search/get/web` (encrypted response) to plaintext `/api/search/get` and joined all artist names for multi-artist matching.
+
 ## [1.1.1] — 2027-01-02
 
 ### Fixed
