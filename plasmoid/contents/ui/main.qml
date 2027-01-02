@@ -141,6 +141,11 @@ PlasmoidItem {
         return false;
     }
 
+    readonly property bool showIdlePlaceholder: Plasmoid.configuration.enabled
+        && !root.widgetVisible
+        && !root.inEditMode
+        && !Plasmoid.configuration.hideWhenNoMusic
+
     // Native Plasma context menu actions
     Plasmoid.contextualActions: [
         PlasmaCore.Action {
@@ -883,7 +888,7 @@ PlasmoidItem {
         readonly property bool isCompact: layoutMode === 2
         readonly property bool isExpanded: layoutMode === 3
         readonly property bool useGlass: layoutMode === 1 || layoutMode === 3 || (isCompact && Plasmoid.configuration.compactUseGlass)
-        readonly property bool activeVisible: root.widgetVisible || root.inEditMode
+        readonly property bool activeVisible: root.widgetVisible || root.inEditMode || root.showIdlePlaceholder
         readonly property int artSize: isExpanded ? 68 : 42
 
         implicitWidth: isCompact ? 540 : (isExpanded ? 680 : 620)
@@ -891,7 +896,7 @@ PlasmoidItem {
                       : isExpanded ? 470 : 270
         clip: true
 
-        opacity: !activeVisible ? 0.0 : (root.dimmed ? 0.56 : 1.0)
+        opacity: !activeVisible ? 0.0 : (root.dimmed && root.widgetVisible ? 0.56 : 1.0)
         scale: activeVisible ? 1.0 : 0.96
         Behavior on opacity { enabled: !Plasmoid.configuration.reducedMotion; NumberAnimation { duration: 420; easing.type: Easing.OutQuint } }
         Behavior on scale { enabled: !Plasmoid.configuration.reducedMotion; NumberAnimation { duration: 460; easing.type: Easing.OutQuint } }
@@ -935,6 +940,30 @@ PlasmoidItem {
                 anchors.centerIn: parent
                 text: i18n("LyricGlass · Hidden until music plays")
                 opacity: 0.85
+            }
+        }
+
+        // Idle state (visible by default until user enables "Hide widget when no music is playing")
+        Column {
+            anchors.centerIn: parent
+            spacing: 4
+            visible: root.showIdlePlaceholder
+            PlasmaComponents.Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: i18n("♪  LyricGlass")
+                color: root.resolvedTextColor
+                font.family: root.resolvedFontFamily
+                font.pixelSize: fullRoot.isCompact ? 14 : 18
+                font.weight: Font.DemiBold
+                opacity: 0.82
+            }
+            PlasmaComponents.Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: i18n("No music playing")
+                color: root.resolvedTextColor
+                font.family: root.resolvedFontFamily
+                font.pixelSize: fullRoot.isCompact ? 11 : 12
+                opacity: 0.56
             }
         }
 
@@ -1022,6 +1051,7 @@ PlasmoidItem {
                     font.family: root.resolvedFontFamily
                     font.weight: Font.DemiBold
                     text: root.trackTitle + (root.trackArtist ? (" · " + root.trackArtist) : "")
+                        + (root.hasFallbackDisplay ? (" · " + (Plasmoid.configuration.hideBehaviorNoLyrics === 3 ? i18n("Instrumental") : i18n("Lyrics not available"))) : "")
                 }
 
                 WaveLoader {
@@ -1035,7 +1065,10 @@ PlasmoidItem {
         // === FLOATING (0), LIQUID GLASS (1), and EXPANDED (3) LAYOUTS ===
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: fullRoot.isExpanded ? 26 : (fullRoot.useGlass ? 22 : 10)
+            anchors.leftMargin: fullRoot.isExpanded ? 26 : (fullRoot.useGlass ? 22 : 10)
+            anchors.rightMargin: fullRoot.isExpanded ? 26 : (fullRoot.useGlass ? 22 : 10)
+            anchors.topMargin: fullRoot.isExpanded ? 26 : (fullRoot.useGlass ? 22 : 10)
+            anchors.bottomMargin: fullRoot.isExpanded ? 26 : (fullRoot.useGlass ? 12 : 6)
             spacing: fullRoot.isExpanded ? 14 : 10
             visible: !fullRoot.isCompact && fullRoot.activeVisible && root.widgetVisible
 
@@ -1304,6 +1337,22 @@ PlasmoidItem {
                     active: root.showLoader && Plasmoid.configuration.showLoadingAnimation
                     accentColor: root.resolvedAccentColor
                 }
+
+                PlasmaComponents.Label {
+                    anchors.centerIn: parent
+                    width: Math.max(0, parent.width - 24)
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    visible: root.hasFallbackDisplay && !root.hasLyrics && !root.showLoader
+                    color: root.resolvedTextColor
+                    opacity: 0.62
+                    font.family: root.resolvedFontFamily
+                    font.pixelSize: Math.max(14, Math.min(20, Plasmoid.configuration.fontSize - 10))
+                    font.weight: Font.Medium
+                    text: Plasmoid.configuration.hideBehaviorNoLyrics === 3
+                        ? i18n("♪  Instrumental")
+                        : i18n("Lyrics not available")
+                }
             }
 
             // === EXPANDED LAYOUT: live interactive progress bar & timestamps ===
@@ -1365,7 +1414,7 @@ PlasmoidItem {
                 }
             }
 
-            // Minimal hover-revealed transport & offset controls (always visible in Expanded mode)
+            // Always-visible transport & offset controls in Expanded mode only
             HoverControls {
                 Layout.fillWidth: true
                 playing: root.playing
@@ -1373,9 +1422,45 @@ PlasmoidItem {
                 canPlayPause: root.canPlayPause
                 canGoNext: root.canGoNext
                 trackOffsetMs: root.trackOffsetMs
-                visible: fullRoot.isExpanded || Plasmoid.configuration.showControlsOnHover
-                opacity: (hoverHandler.hovered || fullRoot.isExpanded) ? 1.0 : 0.0
-                Behavior on opacity { enabled: !Plasmoid.configuration.reducedMotion; NumberAnimation { duration: 220 } }
+                visible: fullRoot.isExpanded
+                onPreviousClicked: if (root.activePlayer && typeof root.activePlayer.Previous === "function") { try { root.activePlayer.Previous(); } catch (e) {} }
+                onPlayPauseClicked: if (root.activePlayer && typeof root.activePlayer.PlayPause === "function") { try { root.activePlayer.PlayPause(); } catch (e) {} }
+                onNextClicked: if (root.activePlayer && typeof root.activePlayer.Next === "function") { try { root.activePlayer.Next(); } catch (e) {} }
+                onRefreshClicked: root.refreshLyrics()
+                onAdjustOffset: function(delta) { root.setTrackOffset(root.trackOffsetMs + delta); }
+                onResetOffset: root.setTrackOffset(0)
+            }
+        }
+
+        // Floating pill overlay for Floating (0) & Liquid Glass (1) modes:
+        // reserves ZERO layout height so lyrics flow all the way to the bottom edge.
+        Rectangle {
+            id: hoverOverlayPill
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 14
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(parent.width - 36, 340)
+            height: 40
+            radius: height * 0.5
+            color: Qt.rgba(0.06, 0.08, 0.12, 0.68)
+            border.width: 1
+            border.color: Qt.rgba(1.0, 1.0, 1.0, 0.16)
+            visible: !fullRoot.isCompact && !fullRoot.isExpanded && Plasmoid.configuration.showControlsOnHover && root.widgetVisible && opacity > 0.01
+            opacity: hoverHandler.hovered ? 1.0 : 0.0
+            Behavior on opacity { enabled: !Plasmoid.configuration.reducedMotion; NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+
+            HoverControls {
+                id: overlayControls
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                anchors.topMargin: 3
+                anchors.bottomMargin: 3
+                playing: root.playing
+                canGoPrevious: root.canGoPrevious
+                canPlayPause: root.canPlayPause
+                canGoNext: root.canGoNext
+                trackOffsetMs: root.trackOffsetMs
                 onPreviousClicked: if (root.activePlayer && typeof root.activePlayer.Previous === "function") { try { root.activePlayer.Previous(); } catch (e) {} }
                 onPlayPauseClicked: if (root.activePlayer && typeof root.activePlayer.PlayPause === "function") { try { root.activePlayer.PlayPause(); } catch (e) {} }
                 onNextClicked: if (root.activePlayer && typeof root.activePlayer.Next === "function") { try { root.activePlayer.Next(); } catch (e) {} }
