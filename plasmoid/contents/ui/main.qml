@@ -456,6 +456,7 @@ PlasmoidItem {
     function syncPlayerSnapshot(forceClockResync) {
         var p = root.activePlayer;
         if (!p) return;
+        root.updateCapabilities();
 
         var prevInfo = {
             title: root.trackTitle,
@@ -770,7 +771,9 @@ PlasmoidItem {
 
     function seekToMs(ms) {
         var p = root.activePlayer;
-        if (!p || !root.canSeek || ms < 0) return;
+        if (!p || ms < 0) return;
+        root.updateCapabilities();
+        if (!root.canSeek && !Boolean(p.canControl)) return;
         var targetMs = Math.max(0, ms - root.totalOffsetMs);
         var targetUs = Math.round(targetMs * 1000);
         try {
@@ -792,6 +795,12 @@ PlasmoidItem {
                 if (typeof p.Seek === "function") {
                     var deltaUs = Math.round((targetMs - root.positionMs) * 1000);
                     p.Seek(deltaUs);
+                    root.anchorPosMs = targetMs;
+                    root.anchorWallMs = Date.now();
+                    root.positionMs = targetMs;
+                    root.updateActiveLine();
+                    postChangeResyncTimer.restart();
+                    postChangeSettleTimer.restart();
                 }
             } catch (e2) {}
         }
