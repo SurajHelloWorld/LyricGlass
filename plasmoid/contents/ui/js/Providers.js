@@ -57,7 +57,7 @@ function parseProviderOrder(csv) {
 }
 
 function buildLrcRedUserAgent(contact) {
-    var base = "LyricGlass/1.1.2 (https://github.com/SurajHelloWorld/LyricGlass";
+    var base = "LyricGlass/1.1.3 (https://github.com/SurajHelloWorld/LyricGlass";
     return isValidContact(contact) ? (base + "; " + String(contact).trim() + ")") : (base + ")");
 }
 

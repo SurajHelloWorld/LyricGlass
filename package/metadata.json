@@ -11,7 +11,7 @@
         "Id": "io.github.surajhelloworld.lyricglass",
         "License": "GPL-3.0-or-later",
         "Name": "LyricGlass",
-        "Version": "1.1.2",
+        "Version": "1.1.3",
         "Website": "https://github.com/SurajHelloWorld/LyricGlass"
     },
     "KPackageStructure": "Plasma/Applet",

@@ -2,6 +2,18 @@
 
 All notable changes to **LyricGlass** are documented in this file.
 
+## [1.1.3] — 2027-01-02
+
+### Improved
+- **Floating hover controls pill:** In **Floating** and **Liquid Glass** modes, transport/offset controls now float as a rounded overlay pill at the bottom edge instead of reserving permanent blank layout height — lyrics flow smoothly all the way to the bottom border.
+- **First-time user defaults:** `hideBehaviorNoLyrics` now defaults to **Show title & artist** (showing a subtle `Lyrics not available` or `♪ Instrumental` message when missing), and the widget stays visibly discoverable (`♪ LyricGlass` / `No music playing`) until **Hide widget when no music is playing** is enabled in **Settings → General**.
+- **Finer sync offset control:** Both **Global offset** and **Browser offset** now use **`10 ms` steps** (`Browser offset` defaults to **`+160 ms`** for Firefox/Chrome while native players stay at `0 ms`).
+
+### Fixed
+- **Stuck loading waveform:** Added a hard **`12 s` `lookupWatchdogTimer`** that cancels stalled Qt 6 XHR requests and cleanly exits to the fallback state, properly completes lookups when `artist` remains missing, and lowered per-provider timeouts from `6500 ms` → `4500 ms`.
+- **Lyric scrolling flickers & glitches:** Matched `wrappedRows` wrap width to `plainText` margins (`width - 20`), stabilized `implicitHeight` across active/inactive transitions, enabled `layer.smooth: true` with `autoPaddingEnabled: false` on distant-row blur, fixed stale pre-step `disp` convergence in `scrollSpring`, and added a `< 1.0 px` reflow guard.
+- **Choppy word-sweep jitter:** Ignored tiny backward MPRIS jitter (`-90 ms < delta < 0`) during playback and softened larger negative blends (`0.22`) so active word sweeps never visibly rewind.
+
 ## [1.1.2] — 2027-01-02
 
 ### Added

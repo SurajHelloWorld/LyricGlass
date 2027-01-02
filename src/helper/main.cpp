@@ -81,7 +81,7 @@ void handleMessage(ProviderEngine &engine, const QByteArray &payload) {
 int main(int argc, char *argv[]) {
     QCoreApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("lyricglass-helper"));
-    app.setApplicationVersion(QStringLiteral("1.1.2"));
+    app.setApplicationVersion(QStringLiteral("1.1.3"));
 
     ProviderEngine engine;
 
