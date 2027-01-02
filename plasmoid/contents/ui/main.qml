@@ -88,6 +88,14 @@ PlasmoidItem {
     property double anchorRate: 1.0
     property double positionMs: 0
     property double lastTickWallMs: 0
+    property double _posReqSentMs: 0
+
+    readonly property bool activePlayerIsBrowser: {
+        if (!root.activePlayer) return false;
+        return Classifier.classifyPlayerTier(root.activePlayer.identity, root.activePlayer.desktopEntry) === "browser";
+    }
+    readonly property int browserOffsetMs: root.activePlayerIsBrowser ? Number(Plasmoid.configuration.browserOffsetMs || 0) : 0
+    readonly property int totalOffsetMs: Number(Plasmoid.configuration.globalOffsetMs || 0) + root.browserOffsetMs + root.trackOffsetMs
 
     readonly property color resolvedAccentColor: {
         var mode = Plasmoid.configuration.colorSchemeMode;
@@ -217,6 +225,7 @@ PlasmoidItem {
         function onEnabledProvidersChanged() { if (root.classificationAccepted) root.refreshLyrics(); }
         function onLrcRedContactChanged() { if (root.classificationAccepted) root.refreshLyrics(); }
         function onGlobalOffsetMsChanged() { root.updateActiveLine(); }
+        function onBrowserOffsetMsChanged() { root.updateActiveLine(); }
     }
 
     function playerKeyFor(p) {
@@ -397,6 +406,7 @@ PlasmoidItem {
         }
         root.activePlayer = p;
         root.activePlayerKey = key;
+        root._posReqSentMs = 0;
         if (!p) {
             root.trackKey = "";
             root.trackTitle = "";
@@ -412,8 +422,15 @@ PlasmoidItem {
             return;
         }
         root.updateCapabilities();
-        try { if (typeof p.updatePosition === "function") p.updatePosition(); } catch (e) {}
+        root.requestPositionUpdate(p);
         root.syncPlayerSnapshot(true);
+    }
+
+    function requestPositionUpdate(targetPlayer) {
+        var p = targetPlayer || root.activePlayer;
+        if (!p || typeof p.updatePosition !== "function") return;
+        root._posReqSentMs = Date.now();
+        try { p.updatePosition(); } catch (e) { root._posReqSentMs = 0; }
     }
 
     function updateCapabilities() {
@@ -486,9 +503,7 @@ PlasmoidItem {
                 // Keep current lyrics, position, and any matching in-flight lookup intact.
                 var artistJustArrived = (!prevInfo.artist && info.artist.length > 0);
                 var durJustArrived = (prevInfo.durationSec <= 0 && info.durationSec > 0);
-                if (typeof p.updatePosition === "function") {
-                    try { p.updatePosition(); } catch (e) {}
-                }
+                root.requestPositionUpdate(p);
                 if (forceClockResync) root.resyncClockFromPlayer(true);
                 if (!root.classificationAccepted) {
                     root.evaluateTrack(false);
@@ -502,9 +517,7 @@ PlasmoidItem {
                 root.tempHiddenKey = "";
                 root.clearLyrics();
                 root.positionMs = 0;
-                if (typeof p.updatePosition === "function") {
-                    try { p.updatePosition(); } catch (e) {}
-                }
+                root.requestPositionUpdate(p);
                 root.resyncClockFromPlayer(true);
                 postChangeResyncTimer.restart();
                 postChangeSettleTimer.restart();
@@ -688,6 +701,16 @@ PlasmoidItem {
         if (!(rate > 0)) rate = 1.0;
         var now = Date.now();
 
+        // Automatically compensate one-way D-Bus round-trip latency (e.g. Firefox plasma-browser-integration / Chrome relay)
+        // on asynchronous Position replies while leaving fast native players (~1 ms RTT -> +0.5 ms) untouched.
+        if (!forceSnap && root.playing && root._posReqSentMs > 0) {
+            var rttMs = now - root._posReqSentMs;
+            root._posReqSentMs = 0;
+            if (rttMs > 0 && rttMs <= 400) {
+                posMs += Math.min(120, rttMs * 0.5) * rate;
+            }
+        }
+
         // Guard against transient cached 0 ms glitches mid-track while playing.
         if (!forceSnap && root.playing && posMs <= 50 && root.positionMs > 3000) {
             return;
@@ -714,7 +737,7 @@ PlasmoidItem {
     function updateActiveLine() {
         var list = root.lines;
         if (!list || list.length === 0) { root.activeLineIndex = -1; return; }
-        var effectiveMs = root.positionMs + Plasmoid.configuration.globalOffsetMs + root.trackOffsetMs;
+        var effectiveMs = root.positionMs + root.totalOffsetMs;
         var best = -1;
         for (var i = 0; i < list.length; ++i) {
             var st = list[i].startMs;
@@ -728,7 +751,7 @@ PlasmoidItem {
     function seekToMs(ms) {
         var p = root.activePlayer;
         if (!p || !root.canSeek || ms < 0) return;
-        var targetMs = Math.max(0, ms - Plasmoid.configuration.globalOffsetMs - root.trackOffsetMs);
+        var targetMs = Math.max(0, ms - root.totalOffsetMs);
         try {
             if (typeof p.setPosition === "function") {
                 p.setPosition(Math.round(targetMs * 1000));
@@ -747,22 +770,14 @@ PlasmoidItem {
         id: postChangeResyncTimer
         interval: 150
         repeat: false
-        onTriggered: {
-            if (root.activePlayer && typeof root.activePlayer.updatePosition === "function") {
-                try { root.activePlayer.updatePosition(); } catch (e) {}
-            }
-        }
+        onTriggered: root.requestPositionUpdate(root.activePlayer)
     }
 
     Timer {
         id: postChangeSettleTimer
         interval: 550
         repeat: false
-        onTriggered: {
-            if (root.playing && root.activePlayer && typeof root.activePlayer.updatePosition === "function") {
-                try { root.activePlayer.updatePosition(); } catch (e) {}
-            }
-        }
+        onTriggered: if (root.playing) root.requestPositionUpdate(root.activePlayer)
     }
 
     // Delayed metadata grace timer (dynamically set: 450 ms missing artist, 250 ms missing duration)
@@ -805,9 +820,7 @@ PlasmoidItem {
             var now = Date.now();
             // Detect suspend/resume or large clock jump (> 2 s) and resync from MPRIS.
             if (root.lastTickWallMs > 0 && Math.abs(now - root.lastTickWallMs) > 2000) {
-                if (root.activePlayer && typeof root.activePlayer.updatePosition === "function") {
-                    try { root.activePlayer.updatePosition(); } catch (e) {}
-                }
+                root.requestPositionUpdate(root.activePlayer);
                 root.resyncClockFromPlayer();
                 return;
             }
@@ -823,11 +836,7 @@ PlasmoidItem {
         interval: 2500
         repeat: true
         running: root.playing && root.widgetVisible && root.activePlayer !== null
-        onTriggered: {
-            if (root.activePlayer && typeof root.activePlayer.updatePosition === "function") {
-                try { root.activePlayer.updatePosition(); } catch (e) {}
-            }
-        }
+        onTriggered: root.requestPositionUpdate(root.activePlayer)
     }
 
     Component.onCompleted: selectBestPlayer()
@@ -960,7 +969,7 @@ PlasmoidItem {
                     Layout.fillWidth: true
                     visible: root.hasLyrics && root.activeLineIndex >= 0 && root.activeLineIndex < root.lines.length
                     lineData: (root.activeLineIndex >= 0 && root.activeLineIndex < root.lines.length) ? root.lines[root.activeLineIndex] : ({})
-                    positionMs: root.positionMs + Plasmoid.configuration.globalOffsetMs + root.trackOffsetMs
+                    positionMs: root.positionMs + root.totalOffsetMs
                     isActive: true
                     distanceFromActive: 0
                     wordHighlightEnabled: Plasmoid.configuration.wordHighlightEnabled
@@ -1257,7 +1266,7 @@ PlasmoidItem {
                                 width: lyricsColumn.width
                                 lineData: modelData
                                 positionMs: index === root.activeLineIndex
-                                    ? (root.positionMs + Plasmoid.configuration.globalOffsetMs + root.trackOffsetMs)
+                                    ? (root.positionMs + root.totalOffsetMs)
                                     : -1
                                 isActive: index === root.activeLineIndex
                                 distanceFromActive: Math.abs(index - Math.max(0, root.activeLineIndex))
