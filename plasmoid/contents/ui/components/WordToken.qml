@@ -38,6 +38,8 @@ Item {
     property color dimColor: Qt.rgba(1.0, 1.0, 1.0, 0.48)
     property color accentColor: "#5cd6d0"
 
+    signal clicked(var beginMs)
+
     readonly property string wordText: String(wordGroup.text || "")
     readonly property double wBegin: Number(wordGroup.beginMs || 0)
     readonly property double wEnd: Math.max(wBegin + 1, Number(wordGroup.endMs || (wBegin + 300)))
@@ -222,5 +224,25 @@ Item {
 
             fragmentShader: Qt.resolvedUrl("../shaders/word_sweep.frag.qsb")
         }
+
+        // Subtle hover highlight when pointing at an individually seekable word
+        Rectangle {
+            anchors.fill: baseGlyph
+            anchors.margins: -3
+            radius: 6
+            color: Qt.rgba(tok.textColor.r, tok.textColor.g, tok.textColor.b, 0.14)
+            visible: wordMouse.containsMouse && tok.isActiveLine && tok.wBegin >= 0
+            z: -1
+        }
+    }
+
+    MouseArea {
+        id: wordMouse
+        anchors.fill: parent
+        anchors.margins: -2
+        enabled: tok.isActiveLine && tok.wBegin >= 0
+        hoverEnabled: true
+        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onClicked: if (tok.wBegin >= 0) tok.clicked(tok.wBegin)
     }
 }

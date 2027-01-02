@@ -220,6 +220,13 @@ Item {
         autoPaddingEnabled: false
     }
 
+    // Line-level click-to-seek sits BEHIND wordRowsCol so individual WordTokens receive word clicks.
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: lineData.startMs >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onClicked: if (lineData.startMs >= 0) root.clicked(lineData.startMs)
+    }
+
     // === 1. Rich per-word Apple Music Sing / AMLL renderer (active word-synced lines) ===
     Column {
         id: wordRowsCol
@@ -277,6 +284,7 @@ Item {
                             textColor: root.textColor
                             dimColor: root.dimColor
                             accentColor: root.accentColor
+                            onClicked: function(ms) { root.clicked(ms); }
                         }
                     }
                 }
@@ -330,11 +338,5 @@ Item {
             font.hintingPreference: root.effectiveHinting
             renderType: root.effectiveRenderType
         }
-    }
-
-    MouseArea {
-        anchors.fill: parent
-        cursorShape: lineData.startMs >= 0 ? Qt.PointingHandCursor : Qt.ArrowCursor
-        onClicked: if (lineData.startMs >= 0) root.clicked(lineData.startMs)
     }
 }
