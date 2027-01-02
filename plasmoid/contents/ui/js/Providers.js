@@ -103,7 +103,7 @@ function _get(ticket, url, timeoutMs, cb, headers) {
     if (!isAllowedHttps(url)) { cb(false, 0, ""); return; }
     var xhr = new XMLHttpRequest();
     xhr.open("GET", url, true);
-    xhr.timeout = timeoutMs || 6500;
+    xhr.timeout = timeoutMs || 4500;
     if (headers && typeof headers === "object") {
         for (var hk in headers) {
             if (headers.hasOwnProperty(hk) && headers[hk]) {
@@ -215,7 +215,7 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished, options) {
                 return;
             }
             var isrc = list[idx];
-            _get(ticket, "https://lrc.red/s/" + encodeURIComponent(isrc) + ".ttml", 6500, function(ok2, st2, body2) {
+            _get(ticket, "https://lrc.red/s/" + encodeURIComponent(isrc) + ".ttml", 4500, function(ok2, st2, body2) {
                 if (finished) return;
                 if (ok2) {
                     var parsed = null;
@@ -228,7 +228,7 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished, options) {
             }, redHeaders);
         }
 
-        _get(ticket, "https://lrc.red/search.json?q=" + q, 6500, function(ok, st, body) {
+        _get(ticket, "https://lrc.red/search.json?q=" + q, 4500, function(ok, st, body) {
             if (!ok) { doneOne(false, st); return; }
             var isrcs = [];
             try { isrcs = matchLrcRedIsrcs(body, title, artist, album, dur, 3); } catch (e) {}
@@ -261,13 +261,13 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished, options) {
 
     function runNetEaseJob() {
         var q = encodeURIComponent((ct || title) + " " + (pa || artist));
-        _get(ticket, "https://music.163.com/api/search/get?s=" + q + "&type=1&limit=10&offset=0", 6500, function(ok, st, body) {
+        _get(ticket, "https://music.163.com/api/search/get?s=" + q + "&type=1&limit=10&offset=0", 4500, function(ok, st, body) {
             if (finished) return;
             if (!ok) { doneOne(false, st); return; }
             var songId = 0;
             try { songId = matchNetEaseSongId(body); } catch (e) {}
             if (!(songId > 0)) { doneOne(true, st); return; }
-            _get(ticket, "https://music.163.com/api/song/lyric?id=" + encodeURIComponent(String(songId)) + "&lv=1&kv=1&yv=1", 6500, function(ok2, st2, body2) {
+            _get(ticket, "https://music.163.com/api/song/lyric?id=" + encodeURIComponent(String(songId)) + "&lv=1&kv=1&yv=1", 4500, function(ok2, st2, body2) {
                 if (finished) return;
                 if (ok2) {
                     try {
@@ -321,7 +321,7 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished, options) {
             if (typeof job.run === "function") {
                 job.run();
             } else {
-                _get(ticket, job.url, 6500, function(ok, status, body) {
+                _get(ticket, job.url, 4500, function(ok, status, body) {
                     if (ok) { try { consider(job.parse(body)); } catch (e) {} }
                     doneOne(ok, status);
                 });
@@ -365,7 +365,7 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished, options) {
         var jobs = [];
         if (enabled.kugou) {
             jobs.push(function() {
-                _get(ticket, "https://api.betterlyrics.org/kugou/getLyrics?s=" + et + "&a=" + ea + "&al=" + eb + "&d=" + dur, 6500, function(ok, st, body) {
+                _get(ticket, "https://api.betterlyrics.org/kugou/getLyrics?s=" + et + "&a=" + ea + "&al=" + eb + "&d=" + dur, 4500, function(ok, st, body) {
                     if (ok) { try { var d = Parsers.parseLrc(JSON.parse(body).lyrics, "KuGou"); if (d && d.quality >= 2) consider(d); } catch (e) {} }
                     doneOne(ok, st);
                 });
@@ -373,12 +373,12 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished, options) {
             // Direct KuGou public search + UTF-8 base64 LRC download fallback (matches Gapless-Enhanced)
             jobs.push(function() {
                 var kw = encodeURIComponent((pa || artist) + " " + (ct || title));
-                _get(ticket, "https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=" + kw + "&duration=" + (dur * 1000), 6500, function(ok, st, body) {
+                _get(ticket, "https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=" + kw + "&duration=" + (dur * 1000), 4500, function(ok, st, body) {
                     if (!ok) { doneOne(false, st); return; }
                     var args = null;
                     try { args = matchKugouCandidate(body); } catch (e) {}
                     if (!args) { doneOne(true, st); return; }
-                    _get(ticket, "https://lyrics.kugou.com/download?ver=1&client=pc&" + args + "&fmt=lrc&charset=utf8", 6500, function(ok2, st2, body2) {
+                    _get(ticket, "https://lyrics.kugou.com/download?ver=1&client=pc&" + args + "&fmt=lrc&charset=utf8", 4500, function(ok2, st2, body2) {
                         if (ok2) {
                             try {
                                 var dl = JSON.parse(body2);
@@ -397,21 +397,21 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished, options) {
         if (enabled.lrclib) {
             if (dur > 0) {
                 jobs.push(function() {
-                    _get(ticket, "https://lrclib.net/api/get?track_name=" + et + "&artist_name=" + ea + "&album_name=" + eb + "&duration=" + dur, 6500, function(ok, st, body) {
+                    _get(ticket, "https://lrclib.net/api/get?track_name=" + et + "&artist_name=" + ea + "&album_name=" + eb + "&duration=" + dur, 4500, function(ok, st, body) {
                         if (ok) { try { var j = JSON.parse(body); consider(j.syncedLyrics ? Parsers.parseLrc(j.syncedLyrics, "LRCLIB") : Parsers.parsePlain(j.plainLyrics, "LRCLIB")); } catch (e) {} }
                         doneOne(ok, st);
                     });
                 });
             }
             jobs.push(function() {
-                _get(ticket, "https://lrclib.net/api/search?track_name=" + rt + "&artist_name=" + ra, 6500, function(ok, st, body) {
+                _get(ticket, "https://lrclib.net/api/search?track_name=" + rt + "&artist_name=" + ra, 4500, function(ok, st, body) {
                     if (ok) { try { consider(selectBestLrclib(body)); } catch (e) {} }
                     doneOne(ok, st);
                 });
             });
             // Free-text recovery search (crucial for Hindi/Urdu/Punjabi & Bollywood indexing differences)
             jobs.push(function() {
-                _get(ticket, "https://lrclib.net/api/search?q=" + rt + "%20" + ra, 6500, function(ok, st, body) {
+                _get(ticket, "https://lrclib.net/api/search?q=" + rt + "%20" + ra, 4500, function(ok, st, body) {
                     if (ok) { try { consider(selectBestLrclib(body)); } catch (e) {} }
                     doneOne(ok, st);
                 });
@@ -419,7 +419,7 @@ function lookup(ticket, meta, enabledCsv, onPartial, onFinished, options) {
         }
         if (enabled.lyricsovh && ct && pa) {
             jobs.push(function() {
-                _get(ticket, "https://api.lyrics.ovh/v1/" + ra + "/" + rt, 6500, function(ok, st, body) {
+                _get(ticket, "https://api.lyrics.ovh/v1/" + ra + "/" + rt, 4500, function(ok, st, body) {
                     if (ok) { try { consider(Parsers.parsePlain(JSON.parse(body).lyrics, "lyrics.ovh")); } catch (e) {} }
                     doneOne(ok, st);
                 });

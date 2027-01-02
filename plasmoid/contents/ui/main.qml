@@ -597,6 +597,7 @@ PlasmoidItem {
         root.fetchTicket += 1;
         delayedMetaTimer.stop();
         loadingDelayTimer.stop();
+        lookupWatchdogTimer.stop();
         root.lines = [];
         root.hasLyrics = false;
         root.isWordSynced = false;
@@ -617,11 +618,20 @@ PlasmoidItem {
         root.providerName = String(doc.provider || "");
         root.showLoader = false;
         loadingDelayTimer.stop();
+        lookupWatchdogTimer.stop();
         root.updateActiveLine();
     }
 
     function startLookup(silentUpgrade) {
-        if (!root.classificationAccepted || !root.trackTitle || !root.trackArtist) return;
+        if (!root.classificationAccepted || !root.trackTitle) return;
+        if (!root.trackArtist) {
+            loadingDelayTimer.stop();
+            lookupWatchdogTimer.stop();
+            root.lookupInFlight = false;
+            root.lookupComplete = true;
+            root.showLoader = false;
+            return;
+        }
         if (Plasmoid.configuration.offlineOnly) {
             root.lookupComplete = true;
             root.lookupInFlight = false;
@@ -639,6 +649,7 @@ PlasmoidItem {
             root.lookupComplete = false;
             root.showLoader = false;
             loadingDelayTimer.restart();
+            lookupWatchdogTimer.restart();
         }
 
         var meta = {
@@ -661,6 +672,7 @@ PlasmoidItem {
             function onFinished(t, doc, hadTransient) {
                 if (t !== root.fetchTicket || key !== root.trackKey) return;
                 loadingDelayTimer.stop();
+                lookupWatchdogTimer.stop();
                 root.lookupInFlight = false;
                 root.lookupComplete = true;
                 root.showLoader = false;
@@ -727,9 +739,12 @@ PlasmoidItem {
             root.anchorWallMs = now;
             root.anchorRate = rate;
             root.positionMs = root.anchorPosMs;
+        } else if (delta < 0 && delta > -90) {
+            // Ignore tiny backward MPRIS jitter during active playback so word sweeps never visibly rewind.
+            return;
         } else if (Math.abs(delta) >= 20) {
             // Soft monotonic blend for MPRIS jitter (tracks tightly without micro-stutter)
-            var blended = delta < 0 ? (root.positionMs + delta * 0.35) : (root.positionMs + delta * 0.72);
+            var blended = delta < 0 ? (root.positionMs + delta * 0.22) : (root.positionMs + delta * 0.72);
             root.anchorPosMs = Math.max(0, blended);
             root.anchorWallMs = now;
             root.anchorRate = rate;
@@ -799,6 +814,23 @@ PlasmoidItem {
         interval: 300
         repeat: false
         onTriggered: if (root.lookupInFlight && !root.hasLyrics) root.showLoader = true
+    }
+
+    // Hard 12 s safety watchdog: prevents Qt 6 XHR stalls from leaving the loading waveform stuck forever.
+    Timer {
+        id: lookupWatchdogTimer
+        interval: 12000
+        repeat: false
+        onTriggered: {
+            if (root.lookupInFlight && !root.hasLyrics) {
+                Providers.cancelTicket(root.fetchTicket);
+                root.fetchTicket += 1;
+                loadingDelayTimer.stop();
+                root.lookupInFlight = false;
+                root.lookupComplete = true;
+                root.showLoader = false;
+            }
+        }
     }
 
     // Pause auto-hide timer
