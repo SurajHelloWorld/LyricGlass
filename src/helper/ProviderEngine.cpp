@@ -20,7 +20,7 @@ namespace lyricglass {
 
 namespace {
 
-const QByteArray kDefaultUserAgent = "LyricGlass/1.1.0 (+https://github.com/SurajHelloWorld/LyricGlass)";
+const QByteArray kDefaultUserAgent = "LyricGlass/1.1.1 (+https://github.com/SurajHelloWorld/LyricGlass)";
 
 bool isHostAllowed(const QString &host) {
     static const QSet<QString> kAllowed = {
@@ -308,7 +308,7 @@ void ProviderEngine::startFallbackProviders(quint64 ticket) {
 
 void ProviderEngine::startLrcRed(quint64 ticket) {
     const LookupRequest req = m_sessions[ticket].req;
-    const QByteArray ua = QStringLiteral("LyricGlass/1.1.0 (https://github.com/SurajHelloWorld/LyricGlass; %1)")
+    const QByteArray ua = QStringLiteral("LyricGlass/1.1.1 (https://github.com/SurajHelloWorld/LyricGlass; %1)")
                               .arg(req.lrcRedContact.trimmed()).toUtf8();
 
     auto fetchTtml = [this, ticket, ua, dur = req.durationSec](const QString &isrc) {

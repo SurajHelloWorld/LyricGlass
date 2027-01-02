@@ -125,14 +125,14 @@ Download the latest release from **[GitHub Releases](https://github.com/SurajHel
 sha256sum -c SHA256SUMS --ignore-missing
 
 # Fresh install
-kpackagetool6 --type Plasma/Applet --install lyricglass-1.1.0.plasmoid
+kpackagetool6 --type Plasma/Applet --install lyricglass-1.1.1.plasmoid
 
 # Upgrade an existing 1.1.x install
-kpackagetool6 --type Plasma/Applet --upgrade lyricglass-1.1.0.plasmoid
+kpackagetool6 --type Plasma/Applet --upgrade lyricglass-1.1.1.plasmoid
 systemctl --user restart plasma-plasmashell
 ```
 
-> **Note for `1.0.x` users:** `v1.1.0` renamed the widget ID to lowercase (`io.github.surajhelloworld.lyricglass`). Remove the old widget once with `kpackagetool6 --type Plasma/Applet --remove io.github.SurajHelloWorld.LyricGlass`, install `lyricglass-1.1.0.plasmoid`, and re-add **LyricGlass** to your desktop.
+> **Note for `1.0.x` users:** `v1.1.0` renamed the widget ID to lowercase (`io.github.surajhelloworld.lyricglass`). Remove the old widget once with `kpackagetool6 --type Plasma/Applet --remove io.github.SurajHelloWorld.LyricGlass`, install `lyricglass-1.1.1.plasmoid`, and re-add **LyricGlass** to your desktop.
 
 Then right-click your desktop → **Add Widgets…** → search **LyricGlass** → drag it onto your desktop or panel.
 
@@ -143,7 +143,7 @@ Then right-click your desktop → **Add Widgets…** → search **LyricGlass** �
 git clone https://github.com/SurajHelloWorld/LyricGlass.git
 cd LyricGlass
 ./scripts/build-plasmoid.sh
-kpackagetool6 --type Plasma/Applet --install dist/lyricglass-1.1.0.plasmoid
+kpackagetool6 --type Plasma/Applet --install dist/lyricglass-1.1.1.plasmoid
 ```
 
 </details>

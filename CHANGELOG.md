@@ -2,6 +2,17 @@
 
 All notable changes to **LyricGlass** are documented in this file.
 
+## [1.1.1] — 2027-01-02
+
+### Fixed
+- **Browser MPRIS lyrics delay (Firefox & Chrome):** Eliminated the 1.2 s stall on tracks that initially emit `durationSec = 0` (`delayedMetaTimer` now waits `250 ms` for missing duration or `450 ms` for missing artist, and re-evaluates immediately as soon as either arrives).
+- **Staged browser metadata thrashing:** Added `Matcher.isSameTrackEnrichment()` so incremental `title` → `artist` → `length` → `album` updates keep active lyrics, `positionMs`, and in-flight requests intact instead of clearing and restarting.
+- **Cross-player cache hits:** Added a duration-safe `norm_index` fallback in `Cache.js` (`cleanTitle` + `primaryArtist` + `recordingVariant`, `±5 s` tolerance, positive entries only) so Firefox and Chrome immediately reuse cached lyrics and offsets from native players.
+- **Faster browser `Position` settle:** Queries `updatePosition()` before snapping on track change and adds a second `550 ms` settle poll (`postChangeSettleTimer`, active only while playing).
+
+### Documentation
+- Added a live demo GIF (linked to the full `60 fps` silent MP4) and a 3-column screenshot gallery to `README.md`.
+
 ## [1.1.0] — 2026-12-29
 
 ### Changed (Breaking for Existing Installs)

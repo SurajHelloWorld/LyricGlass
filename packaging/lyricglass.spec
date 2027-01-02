@@ -1,5 +1,5 @@
 Name:           lyricglass
-Version:        1.1.0
+Version:        1.1.1
 Release:        1%{?dist}
 Summary:        Native KDE Plasma 6 synchronized lyrics widget with Liquid Glass optics
 
@@ -47,6 +47,9 @@ detection, and privacy-focused network isolation.
 %{_datadir}/plasma/plasmoids/io.github.surajhelloworld.lyricglass/
 
 %changelog
+* Sat Jan 02 2027 SurajHelloWorld - 1.1.1-1
+- Fix browser MPRIS lyrics delay on Firefox and Chrome (staged metadata enrichment, shorter grace wait, normalized cross-player cache fallback, faster Position settle)
+
 * Tue Dec 29 2026 SurajHelloWorld - 1.1.0-1
 - Rename widget ID to io.github.surajhelloworld.lyricglass and .plasmoid archive to lyricglass-1.1.0.plasmoid
 - Use full upstream release tarball URL in Source0
