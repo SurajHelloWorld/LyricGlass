@@ -141,7 +141,33 @@ function scoreCandidate(qTitle, qArtist, qAlbum, qDurSec, cTitle, cArtist, cAlbu
     return 80 + (titleExact ? 8 : 0) + artistBonus + albumBonus + soundtrackBonus - compPenalty;
 }
 
+function isSameTrackEnrichment(prevInfo, nextInfo) {
+    if (!prevInfo || !nextInfo) return false;
+    var pt = String(prevInfo.title || "").trim();
+    var nt = String(nextInfo.title || "").trim();
+    if (!pt || !nt) return false;
+    if (recordingVariant(pt) !== recordingVariant(nt)) return false;
+    if (!keysEqual(cleanTitle(pt), cleanTitle(nt))) return false;
+
+    var pa = String(prevInfo.artist || "").trim();
+    var na = String(nextInfo.artist || "").trim();
+    if (pa && !na) return false;
+    if (pa && na && !keysEqual(primaryArtist(pa), primaryArtist(na))) {
+        // Allow staged artist list expansion when one primary artist matches the other's credit list.
+        var pNorm = normalizeKey(primaryArtist(pa));
+        var nNorm = normalizeKey(primaryArtist(na));
+        var pList = splitArtists(pa).map(normalizeKey);
+        var nList = splitArtists(na).map(normalizeKey);
+        if (nList.indexOf(pNorm) < 0 && pList.indexOf(nNorm) < 0) return false;
+    }
+
+    var pd = Number(prevInfo.durationSec || 0);
+    var nd = Number(nextInfo.durationSec || 0);
+    if (pd > 0 && nd > 0 && Math.abs(pd - nd) > 2.5) return false;
+    return true;
+}
+
 // Node.js test hook (ignored by QML engine)
 if (typeof module !== "undefined") {
-    module.exports = { cleanTitle, splitTitleArtist, splitArtists, primaryArtist, normalizeKey, keysEqual, recordingVariant, scoreCandidate };
+    module.exports = { cleanTitle, splitTitleArtist, splitArtists, primaryArtist, normalizeKey, keysEqual, recordingVariant, scoreCandidate, isSameTrackEnrichment };
 }

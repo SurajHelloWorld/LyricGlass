@@ -435,6 +435,12 @@ PlasmoidItem {
         var p = root.activePlayer;
         if (!p) return;
 
+        var prevInfo = {
+            title: root.trackTitle,
+            artist: root.trackArtist,
+            album: root.trackAlbum,
+            durationSec: root.durationSec
+        };
         var info = root.playerInfoFor(p);
         var newKey = info.title ? Cache.makeKey(info.title, info.artist, info.album, info.durationSec) : "";
         var status = p.playbackStatus;
@@ -456,6 +462,7 @@ PlasmoidItem {
                 root.dimmed = false;
                 root.pauseExpired = false;
                 postChangeResyncTimer.restart();
+                postChangeSettleTimer.restart();
             } else if (nowPaused) {
                 root.dimmed = true;
                 root.pauseExpired = false;
@@ -463,6 +470,7 @@ PlasmoidItem {
                 pauseHideTimer.restart();
             } else {
                 pauseHideTimer.stop();
+                postChangeSettleTimer.stop();
                 root.dimmed = false;
                 root.pauseExpired = true;
                 root.clearLyrics();
@@ -471,13 +479,37 @@ PlasmoidItem {
         }
 
         if (trackChanged) {
+            var isEnrichment = Matcher.isSameTrackEnrichment(prevInfo, info);
             root.trackKey = newKey;
-            root.tempHiddenKey = "";
-            root.clearLyrics();
-            root.positionMs = 0;
-            root.resyncClockFromPlayer(true);
-            postChangeResyncTimer.restart();
-            root.evaluateTrack(false);
+            if (isEnrichment) {
+                // Browsers often emit metadata in stages (title -> artist -> length -> album).
+                // Keep current lyrics, position, and any matching in-flight lookup intact.
+                var artistJustArrived = (!prevInfo.artist && info.artist.length > 0);
+                var durJustArrived = (prevInfo.durationSec <= 0 && info.durationSec > 0);
+                if (typeof p.updatePosition === "function") {
+                    try { p.updatePosition(); } catch (e) {}
+                }
+                if (forceClockResync) root.resyncClockFromPlayer(true);
+                if (!root.classificationAccepted) {
+                    root.evaluateTrack(false);
+                } else if (!root.hasLyrics && !root.lookupInFlight && (!root.lookupComplete || artistJustArrived || durJustArrived)) {
+                    root.evaluateTrack(artistJustArrived || durJustArrived);
+                } else if (durJustArrived && root.hasLyrics && root.lyricsQuality < 3
+                        && Plasmoid.configuration.preferWordSync && !Plasmoid.configuration.offlineOnly) {
+                    root.startLookup(true);
+                }
+            } else {
+                root.tempHiddenKey = "";
+                root.clearLyrics();
+                root.positionMs = 0;
+                if (typeof p.updatePosition === "function") {
+                    try { p.updatePosition(); } catch (e) {}
+                }
+                root.resyncClockFromPlayer(true);
+                postChangeResyncTimer.restart();
+                postChangeSettleTimer.restart();
+                root.evaluateTrack(false);
+            }
         } else if (forceClockResync) {
             root.resyncClockFromPlayer(true);
         }
@@ -503,8 +535,8 @@ PlasmoidItem {
             return;
         }
 
-        // Check SQLite cache immediately so cached lyrics appear with zero delay (unless refreshing).
-        var cached = Cache.load(root.trackKey, Plasmoid.configuration.cacheExpireDays);
+        // Check SQLite cache immediately (exact key first, then duration-safe normalized index across players).
+        var cached = Cache.load(root.trackKey, Plasmoid.configuration.cacheExpireDays, info);
         root.trackOffsetMs = cached.offsetMs || 0;
         if (!bypassCache && cached.hit) {
             if (cached.negative) {
@@ -527,8 +559,15 @@ PlasmoidItem {
             return;
         }
 
-        // Give browsers/players up to 1200 ms to populate artist/duration before hitting the network.
-        if (!forceImmediate && (!info.artist || info.durationSec <= 0)) {
+        // Short staged-metadata grace for browsers: 450 ms if artist is still empty,
+        // or 250 ms if only duration is missing (providers/matcher already handle dur === 0).
+        if (!forceImmediate && !info.artist) {
+            delayedMetaTimer.interval = 450;
+            delayedMetaTimer.restart();
+            return;
+        }
+        if (!forceImmediate && info.durationSec <= 0) {
+            delayedMetaTimer.interval = 250;
             delayedMetaTimer.restart();
             return;
         }
@@ -611,7 +650,7 @@ PlasmoidItem {
                     var q = Number(doc.quality || 1);
                     if (!isUpgrade || q > baselineQuality) {
                         root.applyLyricsDoc(doc);
-                        Cache.save(key, doc);
+                        Cache.save(key, doc, meta);
                     }
                 } else if (!isUpgrade && !hadTransient && !root.hasLyrics) {
                     Cache.saveNegative(key, 3600);
@@ -698,14 +737,15 @@ PlasmoidItem {
                 root.positionMs = targetMs;
                 root.updateActiveLine();
                 postChangeResyncTimer.restart();
+                postChangeSettleTimer.restart();
             }
         } catch (e) {}
     }
 
-    // Settle timer: browsers/Spotify often update MPRIS Position ~100-150 ms after seek/start/resume
+    // Settle timers: browsers often push MPRIS Position 100-550 ms after seek/start/resume/track change.
     Timer {
         id: postChangeResyncTimer
-        interval: 160
+        interval: 150
         repeat: false
         onTriggered: {
             if (root.activePlayer && typeof root.activePlayer.updatePosition === "function") {
@@ -714,10 +754,21 @@ PlasmoidItem {
         }
     }
 
-    // Delayed metadata grace timer (1200 ms)
+    Timer {
+        id: postChangeSettleTimer
+        interval: 550
+        repeat: false
+        onTriggered: {
+            if (root.playing && root.activePlayer && typeof root.activePlayer.updatePosition === "function") {
+                try { root.activePlayer.updatePosition(); } catch (e) {}
+            }
+        }
+    }
+
+    // Delayed metadata grace timer (dynamically set: 450 ms missing artist, 250 ms missing duration)
     Timer {
         id: delayedMetaTimer
-        interval: 1200
+        interval: 450
         repeat: false
         onTriggered: if (root.classificationAccepted && !root.hasLyrics && !root.lookupInFlight) root.startLookup(false)
     }

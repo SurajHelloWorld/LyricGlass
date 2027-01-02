@@ -277,4 +277,105 @@ test("Providers migrate legacy defaults, allow keyless LRC.RED, and run LRC.RED 
     assert.ok(calls[0].headers["User-Agent"].startsWith("LyricGlass/"));
 });
 
+test("Matcher detects staged browser metadata enrichment safely", () => {
+    const base = { title: "Starboy", artist: "", album: "", durationSec: 0 };
+    const withArtist = { title: "Starboy", artist: "The Weeknd", album: "", durationSec: 0 };
+    const withDur = { title: "Starboy", artist: "The Weeknd", album: "", durationSec: 230 };
+    const withAlbum = { title: "Starboy", artist: "The Weeknd", album: "Starboy", durationSec: 230.6 };
+    const withSuffix = { title: "Starboy (Official Video)", artist: "The Weeknd, Daft Punk", album: "Starboy", durationSec: 230.4 };
+
+    assert.strictEqual(Matcher.isSameTrackEnrichment(base, withArtist), true);
+    assert.strictEqual(Matcher.isSameTrackEnrichment(withArtist, withDur), true);
+    assert.strictEqual(Matcher.isSameTrackEnrichment(withDur, withAlbum), true);
+    assert.strictEqual(Matcher.isSameTrackEnrichment(withAlbum, withSuffix), true);
+
+    // Reject genuinely different songs, variants, missing artist regressions, or big duration shifts
+    assert.strictEqual(Matcher.isSameTrackEnrichment(withAlbum, { title: "Blinding Lights", artist: "The Weeknd", album: "After Hours", durationSec: 200 }), false);
+    assert.strictEqual(Matcher.isSameTrackEnrichment(withAlbum, { title: "Starboy (Remix)", artist: "The Weeknd", album: "Starboy", durationSec: 230 }), false);
+    assert.strictEqual(Matcher.isSameTrackEnrichment(withAlbum, { title: "Starboy", artist: "The Weeknd", album: "Starboy", durationSec: 260 }), false);
+    assert.strictEqual(Matcher.isSameTrackEnrichment(withArtist, base), false);
+    assert.strictEqual(Matcher.isSameTrackEnrichment(base, withDur), true);
+});
+
+test("Cache normalized fallback reuses native-player lyrics for browsers safely", () => {
+    const lyricsTable = new Map();
+    const offsetsTable = new Map();
+    const normTable = new Map();
+    const rowsObj = (arr) => ({ length: arr.length, item: (i) => arr[i] });
+    const mockTx = {
+        executeSql(sql, params = []) {
+            if (sql.startsWith("CREATE TABLE")) return { rows: rowsObj([]) };
+            if (sql.startsWith("SELECT offsetMs FROM offsets")) {
+                const v = offsetsTable.get(params[0]);
+                return { rows: rowsObj(v === undefined ? [] : [{ offsetMs: v }]) };
+            }
+            if (sql.startsWith("INSERT OR REPLACE INTO offsets")) {
+                offsetsTable.set(params[0], params[1]);
+                return { rows: rowsObj([]) };
+            }
+            if (sql.startsWith("SELECT quality, expiresAt FROM lyrics")) {
+                const r = lyricsTable.get(params[0]);
+                return { rows: rowsObj(r ? [{ quality: r.quality, expiresAt: r.expiresAt }] : []) };
+            }
+            if (sql.startsWith("SELECT payload, quality, createdAt, expiresAt FROM lyrics")) {
+                const r = lyricsTable.get(params[0]);
+                return { rows: rowsObj(r ? [r] : []) };
+            }
+            if (sql.startsWith("INSERT OR REPLACE INTO lyrics")) {
+                lyricsTable.set(params[0], { payload: params[1], quality: params[2], createdAt: params[3], expiresAt: params[4] });
+                return { rows: rowsObj([]) };
+            }
+            if (sql.startsWith("INSERT OR REPLACE INTO norm_index")) {
+                normTable.set(params[0] + "::" + params[2], { normKey: params[0], durSec: params[1], cacheKey: params[2], updatedAt: params[3] });
+                return { rows: rowsObj([]) };
+            }
+            if (sql.includes("FROM norm_index n JOIN lyrics l")) {
+                const hits = [];
+                for (const n of normTable.values()) {
+                    if (n.normKey !== params[0]) continue;
+                    const l = lyricsTable.get(n.cacheKey);
+                    if (!l || l.quality <= 0) continue;
+                    hits.push({ cacheKey: n.cacheKey, durSec: n.durSec, payload: l.payload, quality: l.quality, createdAt: l.createdAt, expiresAt: l.expiresAt, updatedAt: n.updatedAt });
+                }
+                hits.sort((a, b) => (b.quality - a.quality) || (b.updatedAt - a.updatedAt));
+                return { rows: rowsObj(hits) };
+            }
+            if (sql === "DELETE FROM lyrics") { lyricsTable.clear(); return { rows: rowsObj([]) }; }
+            if (sql === "DELETE FROM norm_index") { normTable.clear(); return { rows: rowsObj([]) }; }
+            return { rows: rowsObj([]) };
+        }
+    };
+    const MockSql = {
+        LocalStorage: {
+            openDatabaseSync: () => ({
+                transaction: (fn) => fn(mockTx),
+                readTransaction: (fn) => fn(mockTx)
+            })
+        }
+    };
+    const Cache = loadQmlJs("Cache.js", { Sql: MockSql, Matcher });
+    const spotifyMeta = { title: "Starboy", artist: "The Weeknd", album: "Starboy", durationSec: 230.2 };
+    const spotifyKey = Cache.makeKey(spotifyMeta.title, spotifyMeta.artist, spotifyMeta.album, spotifyMeta.durationSec);
+    Cache.save(spotifyKey, { quality: 3, provider: "LRC.RED", lines: [{ startMs: 0, text: "I'm tryna put you" }] }, spotifyMeta);
+    Cache.saveOffset(spotifyKey, -150);
+
+    // Browser metadata: title suffix, missing album, rounded duration off by 1s
+    const chromeMeta = { title: "Starboy (Official Video)", artist: "The Weeknd, Daft Punk", album: "", durationSec: 231 };
+    const chromeKey = Cache.makeKey(chromeMeta.title, chromeMeta.artist, chromeMeta.album, chromeMeta.durationSec);
+    assert.notStrictEqual(chromeKey, spotifyKey);
+    const hit = Cache.load(chromeKey, 30, chromeMeta);
+    assert.strictEqual(hit.hit, true);
+    assert.strictEqual(hit.doc.provider, "LRC.RED");
+    assert.strictEqual(hit.offsetMs, -150);
+
+    // Different variant & huge duration delta must NOT reuse the cached entry
+    const remixMeta = { title: "Starboy (Remix)", artist: "The Weeknd", album: "", durationSec: 230 };
+    assert.strictEqual(Cache.load(Cache.makeKey(remixMeta.title, remixMeta.artist, remixMeta.album, remixMeta.durationSec), 30, remixMeta).hit, false);
+    const extendedMeta = { title: "Starboy", artist: "The Weeknd", album: "", durationSec: 290 };
+    assert.strictEqual(Cache.load(Cache.makeKey(extendedMeta.title, extendedMeta.artist, extendedMeta.album, extendedMeta.durationSec), 30, extendedMeta).hit, false);
+
+    Cache.clearAll();
+    assert.strictEqual(Cache.load(chromeKey, 30, chromeMeta).hit, false);
+});
+
 console.log(`All ${passed} JS module tests passed.`);
