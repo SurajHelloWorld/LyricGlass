@@ -13,13 +13,13 @@ KCM.SimpleKCM {
 
     Kirigami.FormLayout {
         QQC2.CheckBox { id: wordSyncCheck; text: i18n("Prefer word/syllable synchronized lyrics") }
-        QQC2.SpinBox { id: offsetSpin; Kirigami.FormData.label: i18n("Global offset (ms):"); from: -10000; to: 10000; stepSize: 50 }
-        QQC2.SpinBox { id: browserOffsetSpin; Kirigami.FormData.label: i18n("Browser offset (ms):"); from: -2000; to: 2000; stepSize: 50 }
+        QQC2.SpinBox { id: offsetSpin; Kirigami.FormData.label: i18n("Global offset (ms):"); from: -10000; to: 10000; stepSize: 10 }
+        QQC2.SpinBox { id: browserOffsetSpin; Kirigami.FormData.label: i18n("Browser offset (ms):"); from: -2000; to: 2000; stepSize: 10 }
         QQC2.Label {
             wrapMode: Text.Wrap
             opacity: 0.72
             font.pixelSize: 11
-            text: i18n("Applies only to web browsers (Firefox, Chrome, Brave, Edge, etc.) so native players stay unaffected. Typical lag compensation is +100 to +250 ms.")
+            text: i18n("Applies only to web browsers (Firefox, Chrome, Brave, Edge, etc.) so native players stay unaffected. Default is +160 ms (10 ms steps).")
         }
         QQC2.TextField {
             id: providersField

@@ -64,7 +64,7 @@
   <group name="Lyrics">
     <entry name="preferWordSync" type="Bool"><default>true</default></entry>
     <entry name="globalOffsetMs" type="Int"><default>0</default></entry>
-    <entry name="browserOffsetMs" type="Int"><default>0</default></entry>
+    <entry name="browserOffsetMs" type="Int"><default>160</default></entry>
     <entry name="enabledProviders" type="String"><default>lrcred,betterlyrics,qq,netease,kugou,lrclib,lyricsovh</default></entry>
     <entry name="lrcRedContact" type="String"><default></default></entry>
   </group>

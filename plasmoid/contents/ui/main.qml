@@ -1279,6 +1279,7 @@ PlasmoidItem {
                             contentY = targetScrollY;
                             return;
                         }
+                        if (!springActive && Math.abs(targetScrollY - contentY) < 1.0) return;
                         updateSpringPolicy();
                         if (!springActive) {
                             lastSpringMs = Date.now();
@@ -1294,7 +1295,6 @@ PlasmoidItem {
                             var dt = Math.min(0.05, Math.max(0.001, (now - lyricsFlick.lastSpringMs) / 1000.0));
                             lyricsFlick.lastSpringMs = now;
                             var target = lyricsFlick.targetScrollY;
-                            var disp = lyricsFlick.contentY - target;
                             // Semi-implicit Euler integration (sub-stepped twice for unconditional stability)
                             var h = dt * 0.5;
                             var y = lyricsFlick.contentY;
@@ -1307,12 +1307,14 @@ PlasmoidItem {
                                 y += v * h;
                             }
                             var maxScroll = Math.max(0, lyricsFlick.contentHeight - lyricsFlick.height);
-                            lyricsFlick.contentY = Math.max(0, Math.min(maxScroll, y));
-                            lyricsFlick.scrollVel = v;
-                            if (Math.abs(disp) < 0.4 && Math.abs(v) < 2.0) {
+                            var nextY = Math.max(0, Math.min(maxScroll, y));
+                            if (Math.abs(nextY - target) < 0.35 && Math.abs(v) < 2.0) {
                                 lyricsFlick.contentY = target;
                                 lyricsFlick.scrollVel = 0;
                                 lyricsFlick.springActive = false;
+                            } else {
+                                lyricsFlick.contentY = nextY;
+                                lyricsFlick.scrollVel = v;
                             }
                         }
                     }

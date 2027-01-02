@@ -166,7 +166,7 @@ Item {
     // Greedy line wrapper producing perfectly aligned Row arrays (fixes Flow centering & RTL order!).
     readonly property var wrappedRows: {
         if (!root.useWordTokens) return [];
-        var maxW = Math.max(140, root.width - 28);
+        var maxW = Math.max(140, root.width - 20);
         var rows = [];
         var curRow = [];
         var curW = 0;
@@ -195,7 +195,8 @@ Item {
 
     implicitWidth: parent ? parent.width : 500
     implicitHeight: Math.max(
-        (root.useWordTokens ? wordRowsCol.implicitHeight : plainText.implicitHeight) + 14,
+        plainText.implicitHeight + 14,
+        root.useWordTokens ? (wordRowsCol.implicitHeight + 14) : 0,
         root.fontSize * root.scriptLineHeight + 12
     )
 
@@ -211,10 +212,12 @@ Item {
 
     // Subtle Apple-Music-style depth-of-field blur on distant inactive Latin lines
     layer.enabled: root.depthBlurAmount > 0.01
+    layer.smooth: true
     layer.effect: MultiEffect {
         blurEnabled: true
         blur: root.depthBlurAmount
         blurMax: 10
+        autoPaddingEnabled: false
     }
 
     // === 1. Rich per-word Apple Music Sing / AMLL renderer (active word-synced lines) ===
