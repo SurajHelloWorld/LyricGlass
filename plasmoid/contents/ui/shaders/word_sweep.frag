@@ -38,8 +38,9 @@ void main() {
     float u = (rtl > 0.5) ? (1.0 - qt_TexCoord0.x) : qt_TexCoord0.x;
     float fw = clamp(fadeFrac, 0.08, 0.65);
 
-    // Travel from -fw (completely dim) to 1.0 + fw (completely bright)
-    float head = mix(-fw, 1.0 + fw, clamp(progress, 0.0, 1.0));
+    // Travel from -fw*0.5 (smoothstep ends right at u=0, zero pre-light) to 1.0 + fw*0.5 (smoothstep starts at u=1, 100% lit).
+    // Avoids the ~15-25% dead lead-in delay before the first glyph starts illuminating at wBegin.
+    float head = mix(-fw * 0.5, 1.0 + fw * 0.5, clamp(progress, 0.0, 1.0));
     // Strict ascending edge0 < edge1 (reversed smoothstep is undefined in GLSL/HLSL!)
     float mask = 1.0 - smoothstep(head - fw * 0.5, head + fw * 0.5, u);
 
