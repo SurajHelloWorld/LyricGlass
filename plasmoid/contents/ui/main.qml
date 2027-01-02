@@ -772,17 +772,29 @@ PlasmoidItem {
         var p = root.activePlayer;
         if (!p || !root.canSeek || ms < 0) return;
         var targetMs = Math.max(0, ms - root.totalOffsetMs);
+        var targetUs = Math.round(targetMs * 1000);
         try {
             if (typeof p.setPosition === "function") {
-                p.setPosition(Math.round(targetMs * 1000));
-                root.anchorPosMs = targetMs;
-                root.anchorWallMs = Date.now();
-                root.positionMs = targetMs;
-                root.updateActiveLine();
-                postChangeResyncTimer.restart();
-                postChangeSettleTimer.restart();
+                p.setPosition(targetUs);
+            } else {
+                // Plasma 6 libkmpris PlayerContainer exposes setPosition only as the
+                // WRITE setter of Q_PROPERTY(qlonglong position), NOT as Q_INVOKABLE.
+                p.position = targetUs;
             }
-        } catch (e) {}
+            root.anchorPosMs = targetMs;
+            root.anchorWallMs = Date.now();
+            root.positionMs = targetMs;
+            root.updateActiveLine();
+            postChangeResyncTimer.restart();
+            postChangeSettleTimer.restart();
+        } catch (e) {
+            try {
+                if (typeof p.Seek === "function") {
+                    var deltaUs = Math.round((targetMs - root.positionMs) * 1000);
+                    p.Seek(deltaUs);
+                }
+            } catch (e2) {}
+        }
     }
 
     // Settle timers: browsers often push MPRIS Position 100-550 ms after seek/start/resume/track change.
